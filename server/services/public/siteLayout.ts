@@ -7,28 +7,27 @@
  * automatic section.
  */
 
-import type { Prisma } from '../../generated/prisma/client';
 import {
-  _db as db, _listArticles as listArticles, _countArticles as countArticles, _summarize as summarize, _summarySelect as summarySelect,
-  _publishedArticleWhere as publishedArticleWhere, _disciplineArticleScope as disciplineArticleScope, _summarizeEvents as summarizeEvents, _visibleEventWhere as visibleEventWhere,
+  _db as db, _listArticles as listArticles, _countArticles as countArticles,
+  _publishedArticleWhere as publishedArticleWhere,
+  _summarizeEvents as summarizeEvents, _visibleEventWhere as visibleEventWhere,
   _toSport as toSport, _toEdition as toEdition, editionTimingWhere, editionTimingOrder, type ArticleSummary, type EventSummary,
 } from './content';
+// SS-DEV-02B: the one shared article resolver. Public eligibility, source
+// scopes, canonical source keys, per-source budgets and deduplication all
+// live there, so another layout reuses it instead of growing a second fetcher.
+import {
+  publicArticles, sourceKey, sourceBudgets, createDedupeScope, resolveSelection, loadSources,
+} from './contentQuery';
 import { editionPath } from '../../../src/lib/paths';
 import { effectiveDocuments } from '../../siteExperience';
 import { toMediaAsset, type MediaAsset } from '../../../src/lib/media';
 import { introMediaReferences } from '../../../src/lib/siteExperience/intro';
-import { inWindow, type ArticleSource, type AutoSource, type BlockPlacement, type GlobalBlock, type HomeSection, type SiteExperienceDocs } from '../../../src/lib/siteExperience/types';
+import { inWindow, type ArticleSource, type BlockPlacement, type GlobalBlock, type HomeSection, type SiteExperienceDocs } from '../../../src/lib/siteExperience/types';
 import { HOMEPAGE_H1, HOMEPAGE_INTRO, LEGACY_HOMEPAGE_INTRO } from '../../../src/lib/siteExperience/defaults';
 
 export type ResolvedAnnouncement = { id: string; variant: 'breaking' | 'info'; text: string; href: string | null };
 export type ResolvedBlock = Omit<GlobalBlock, 'articleId'> & { article: ArticleSummary | null };
-
-async function publicArticles(ids: string[]): Promise<Map<string, ArticleSummary>> {
-  if (!ids.length) return new Map();
-  const prisma = await db();
-  const rows = await prisma.article.findMany({ where: await publishedArticleWhere({ id: { in: [...new Set(ids)] } }), select: summarySelect });
-  return new Map((await summarize(rows)).map((a) => [a.id, a]));
-}
 
 /** The site-wide pieces every page needs (header, footer, announcements, blocks). */
 export async function getSiteLayout(options: { preview: boolean }) {
@@ -53,17 +52,6 @@ export type SiteLayout = Awaited<ReturnType<typeof getSiteLayout>>;
 
 export const blocksFor = (layout: SiteLayout, placement: BlockPlacement) => layout.blocks.filter((b) => b.placements.includes(placement));
 
-async function autoWhere(auto: AutoSource): Promise<Prisma.ArticleWhereInput> {
-  if (auto.kind === 'sport') {
-    // "<sport>/<group>" = one group of the sport (same membership as the group page).
-    const [sportSlug, groupSlug] = auto.value.split('/');
-    return groupSlug ? disciplineArticleScope(sportSlug, groupSlug) : { sportSlug };
-  }
-  if (auto.kind === 'event') { const [sportSlug, eventSlug] = auto.value.split('/'); return { sportSlug, eventSlug }; }
-  if (auto.kind === 'type') return { articleType: auto.value };
-  return {};
-}
-
 export type ResolvedSection =
   | { id: string; type: 'intro'; section: Extract<HomeSection, { type: 'intro' }>; image: MediaAsset | null }
   | { id: string; type: 'featured' | 'articles'; section: Extract<HomeSection, { type: 'featured' | 'articles' }>; articles: ArticleSummary[]; total: number }
@@ -83,22 +71,21 @@ export async function getHomepageSections(docs: SiteExperienceDocs, layout: Site
   const introImages = new Map((imageIds.length ? await prisma.mediaItem.findMany({ where: { id: { in: imageIds }, copyrightReview: { not: 'restricted' } } }) : []).map((m) => [m.id, toMediaAsset(m)]));
 
   const articleSections = sections.filter((s): s is Extract<HomeSection, { type: 'featured' | 'articles' }> => 'source' in s);
-  const sourceKey = (s: AutoSource) => JSON.stringify(s);
   const sources = [...new Map(articleSections.map((s) => [sourceKey(s.source.auto), s.source.auto])).values()];
-  const publicWhere = await publishedArticleWhere();
-  const take = Math.max(1, articleSections.reduce((n, s) => n + s.count, 0));
-  const [manual, featuredEventRows, sportRows, upcomingRows, sourceRows, sourceTotals] = await Promise.all([
+  // Each source's row budget covers only the sections that can take candidates
+  // from it (those at or before its last consumer), instead of every section on
+  // the page. `headroom` is where future offsets and exclusion rules reserve
+  // spare rows so a later section cannot be starved; there are none yet.
+  const budgets = sourceBudgets(articleSections.map((s) => ({ key: sourceKey(s.source.auto), count: s.count })), 0);
+  const totalsWanted = new Set(articleSections.filter((s) => s.type === 'articles' && s.moreLink).map((s) => sourceKey(s.source.auto)));
+  const [manual, featuredEventRows, sportRows, upcomingRows, articleSources] = await Promise.all([
     publicArticles(manualIds),
     has('featuredEvents') ? prisma.sportEvent.findMany({ where: visibleEventWhere({ featured: true }) }) : Promise.resolve([]),
     has('sportsGrid') || has('upcomingEditions') ? prisma.sport.findMany({ where: { isVisible: true }, orderBy: { order: 'asc' }, include: { iconMedia: { select: { url: true, variants: true } } } }) : Promise.resolve([]),
     has('upcomingEditions') ? prisma.eventEdition.findMany({ where: { AND: [{ event: visibleEventWhere() }, editionTimingWhere('upcoming')] }, orderBy: editionTimingOrder('upcoming'), take: 12 }) : Promise.resolve([]),
-    Promise.all(sources.map(async (auto) => prisma.article.findMany({ where: { AND: [publicWhere, await autoWhere(auto)] }, select: summarySelect, orderBy: [{ publishedAt: 'desc' }, { id: 'asc' }], take }))),
-    Promise.all(sources.map(async (auto) => articleSections.some((s) => s.type === 'articles' && s.moreLink && sourceKey(s.source.auto) === sourceKey(auto)) ? prisma.article.count({ where: { AND: [publicWhere, await autoWhere(auto)] } }) : 0)),
+    loadSources(sources, budgets, totalsWanted),
   ]);
-  // Resolve names/media once for all sources, rather than repeating joins for every section.
-  const summaries = new Map((await summarize([...new Map(sourceRows.flat().map((a) => [a.id, a])).values()])).map((a) => [a.id, a]));
-  const automatic = new Map(sources.map((auto, i) => [sourceKey(auto), sourceRows[i].map((a) => summaries.get(a.id)!)]));
-  const totals = new Map(sources.map((auto, i) => [sourceKey(auto), sourceTotals[i]]));
+  const { candidates: automatic, totals } = articleSources;
   const [featuredEvents, counts] = await Promise.all([
     summarizeEvents(featuredEventRows),
     has('sportsGrid')
@@ -110,22 +97,9 @@ export async function getHomepageSections(docs: SiteExperienceDocs, layout: Site
   ]);
 
   // Article sections resolve top to bottom so later automatic sections skip what is already shown.
-  const shown = new Set<string>();
-  const resolveArticles = (source: ArticleSource, count: number) => {
-    const picked = source.mode === 'auto' ? [] : source.articleIds.map((id) => manual.get(id)).filter((a): a is ArticleSummary => !!a && !shown.has(a.id));
-    let fill: ArticleSummary[] = [];
-    if (source.mode !== 'manual' && picked.length < count) {
-      const exclude = [...shown, ...picked.map((a) => a.id)];
-      fill = (automatic.get(sourceKey(source.auto)) ?? []).filter((a) => !exclude.includes(a.id)).slice(0, count - picked.length);
-    } else if (source.mode === 'manual' && picked.length < source.articleIds.length) {
-      // Manual slot whose article went away: fall back to the automatic source rather than a gap.
-      const exclude = [...shown, ...picked.map((a) => a.id)];
-      fill = (automatic.get(sourceKey(source.auto)) ?? []).filter((a) => !exclude.includes(a.id)).slice(0, Math.max(0, Math.min(count, source.articleIds.length) - picked.length));
-    }
-    const articles = [...picked, ...fill].slice(0, count);
-    articles.forEach((a) => shown.add(a.id));
-    return articles;
-  };
+  const scope = createDedupeScope();
+  const resolveArticles = (source: ArticleSource, count: number) =>
+    resolveSelection({ source, count, manual, automatic: automatic.get(sourceKey(source.auto)) ?? [], scope }).articles;
 
   const sportName = new Map(sportRows.map((s) => [s.slug, s.name]));
   const out: ResolvedSection[] = [];
