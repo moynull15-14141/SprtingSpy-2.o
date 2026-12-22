@@ -434,8 +434,14 @@ async function startServer() {
   // pass, kept in the public data cache (cleared by every content write and
   // after its TTL), instead of a full rebuild per crawler request.
   const cachedSitemapFiles = cached('sitemapFiles', (origin: string) => sitemapFiles(origin));
+  // SS-SEO-02A: serving a sitemap is a read-only request. It no longer runs
+  // the scheduled-publication pass: the 30 s scheduler below owns that work,
+  // the index file lists no article URLs, and /sitemaps/:file never ran it,
+  // so the two routes agree. Writing from a crawler's request also risked
+  // hanging it, because the pool has no connection timeout, which search
+  // engines report as a sitemap fetch error. The authenticated CMS routes
+  // still await the pass, so editors keep seeing fresh state.
   app.get('/sitemap.xml', asyncHandler(async (_req: Request, res: Response) => {
-    await publishScheduledArticles();
     return sendXml(res, (await cachedSitemapFiles(seoOrigin())).index);
   }));
   app.get('/sitemaps/:file', asyncHandler(async (req: Request, res: Response) => {
