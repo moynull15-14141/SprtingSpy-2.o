@@ -34,7 +34,7 @@ import {
   _db as db, _summarize as summarize, _summarySelect as summarySelect,
   _publishedArticleWhere as publishedArticleWhere, type ArticleSummary,
 } from './content';
-import type { ArticleSource, AutoSource } from '../../../src/lib/siteExperience/types';
+import type { ArticleSource, AutoSource, SourceExclusions, SourceFilters } from '../../../src/lib/siteExperience/types';
 
 /**
  * A stable string for a source value, independent of property order.
@@ -61,47 +61,161 @@ const groupOf = (auto: AutoSource): { sportSlug: string; disciplineSlug: string 
 };
 
 /**
- * Resolves every group scope used by `sources` in ONE query instead of one per
- * source, then builds each source's where clause synchronously.
+ * One section's effective automatic query (SS-DEV-02C, Batch 1).
+ * `sources` replaces `auto` when present; filters and exclusions are optional.
  */
-export async function prepareSources(sources: AutoSource[]) {
-  const groups = sources.map(groupOf).filter((g): g is NonNullable<typeof g> => !!g);
-  const eventsByGroup = new Map<string, string[]>();
-  if (groups.length) {
-    const prisma = await db();
-    const unique = [...new Map(groups.map((g) => [`${g.sportSlug}/${g.disciplineSlug}`, g])).values()];
-    const rows = await prisma.sportEvent.findMany({
-      where: { OR: unique.map((g) => ({ sportSlug: g.sportSlug, disciplineSlug: g.disciplineSlug })) },
-      select: { slug: true, sportSlug: true, disciplineSlug: true },
-    });
-    for (const r of rows) {
-      if (!r.disciplineSlug) continue;
-      const key = `${r.sportSlug}/${r.disciplineSlug}`;
-      eventsByGroup.set(key, [...(eventsByGroup.get(key) ?? []), r.slug]);
-    }
-  }
-
-  /** The scope of one source, with the same membership as before the extraction. */
-  const whereFor = (auto: AutoSource): Prisma.ArticleWhereInput => {
-    const group = groupOf(auto);
-    if (group) {
-      const eventSlugs = eventsByGroup.get(`${group.sportSlug}/${group.disciplineSlug}`) ?? [];
-      return {
-        sportSlug: group.sportSlug,
-        OR: [
-          { disciplineSlug: group.disciplineSlug },
-          ...(eventSlugs.length ? [{ disciplineSlug: null, eventSlug: { in: eventSlugs } }] : []),
-        ],
-      };
-    }
-    if (auto.kind === 'sport') return { sportSlug: auto.value };
-    if (auto.kind === 'event') { const [sportSlug, eventSlug] = auto.value.split('/'); return { sportSlug, eventSlug }; }
-    if (auto.kind === 'type') return { articleType: auto.value };
-    return {};
-  };
-
-  return { whereFor };
+export interface ResolvedQuery {
+  sources: AutoSource[];
+  filters?: SourceFilters;
+  exclude?: SourceExclusions;
 }
+
+/** The effective query of a stored configuration. Absent fields keep legacy behaviour. */
+export const queryOf = (source: ArticleSource): ResolvedQuery => ({
+  sources: source.sources?.length ? source.sources : [source.auto],
+  ...(source.filters ? { filters: source.filters } : {}),
+  ...(source.exclude ? { exclude: source.exclude } : {}),
+});
+
+/**
+ * Canonical identity of a whole query: every field that changes which
+ * articles come back. Sources are sorted, because combining them with OR makes
+ * their order meaningless, so two configurations that differ only in the order
+ * of their sources share one query and one batch.
+ */
+export const queryKey = (q: ResolvedQuery): string =>
+  canonical({ sources: q.sources.map(sourceKey).sort(), filters: q.filters, exclude: q.exclude });
+
+/** Every "<sport>/<group>" a query needs scoped, from its sources and its group filter. */
+const groupRefsOf = (q: ResolvedQuery): { sportSlug: string; disciplineSlug: string }[] => [
+  ...q.sources.map(groupOf).filter((g): g is NonNullable<typeof g> => !!g),
+  ...(q.filters?.groups ?? []).map((v) => { const [sportSlug, disciplineSlug] = v.split('/'); return { sportSlug, disciplineSlug }; }),
+];
+
+/** Every group's event slugs, looked up in ONE query however many groups are asked for. */
+async function loadGroupScopes(refs: { sportSlug: string; disciplineSlug: string }[]): Promise<Map<string, string[]>> {
+  const scopes = new Map<string, string[]>();
+  if (!refs.length) return scopes;
+  const prisma = await db();
+  const unique = [...new Map(refs.map((g) => [`${g.sportSlug}/${g.disciplineSlug}`, g])).values()];
+  const rows = await prisma.sportEvent.findMany({
+    where: { OR: unique.map((g) => ({ sportSlug: g.sportSlug, disciplineSlug: g.disciplineSlug })) },
+    select: { slug: true, sportSlug: true, disciplineSlug: true },
+  });
+  for (const r of rows) {
+    if (!r.disciplineSlug) continue;
+    const key = `${r.sportSlug}/${r.disciplineSlug}`;
+    scopes.set(key, [...(scopes.get(key) ?? []), r.slug]);
+  }
+  return scopes;
+}
+
+/**
+ * One group's scope: the group's own articles, plus event-less-discipline
+ * articles under its events. Identical to disciplineArticleScope in ./content,
+ * which this replaces for batched use.
+ */
+function groupScope(sportSlug: string, disciplineSlug: string, scopes: Map<string, string[]>): Prisma.ArticleWhereInput {
+  const eventSlugs = scopes.get(`${sportSlug}/${disciplineSlug}`) ?? [];
+  return {
+    sportSlug,
+    OR: [
+      { disciplineSlug },
+      ...(eventSlugs.length ? [{ disciplineSlug: null, eventSlug: { in: eventSlugs } }] : []),
+    ],
+  };
+}
+
+/** The scope of one automatic source. */
+function sourceScope(auto: AutoSource, scopes: Map<string, string[]>): Prisma.ArticleWhereInput {
+  const group = groupOf(auto);
+  if (group) return groupScope(group.sportSlug, group.disciplineSlug, scopes);
+  if (auto.kind === 'sport') return { sportSlug: auto.value };
+  if (auto.kind === 'event') { const [sportSlug, eventSlug] = auto.value.split('/'); return { sportSlug, eventSlug }; }
+  if (auto.kind === 'type') return { articleType: auto.value };
+  return {};
+}
+
+/** A "<sport>/<event>" reference as a where clause. */
+const eventRef = (ref: string) => { const [sportSlug, eventSlug] = ref.split('/'); return { sportSlug, eventSlug }; };
+
+/**
+ * Filter clauses. Values within one field are OR'd; each field becomes its own
+ * clause, so separate fields are AND'd by the caller.
+ */
+function filterClauses(f: SourceFilters | undefined, scopes: Map<string, string[]>, now: Date): Prisma.ArticleWhereInput[] {
+  if (!f) return [];
+  const out: Prisma.ArticleWhereInput[] = [];
+  if (f.sports?.length) out.push({ sportSlug: { in: f.sports } });
+  if (f.groups?.length) out.push({ OR: f.groups.map((g) => { const [sp, d] = g.split('/'); return groupScope(sp, d, scopes); }) });
+  if (f.events?.length) out.push({ OR: f.events.map(eventRef) });
+  if (f.editions?.length) {
+    out.push({ OR: f.editions.map((e) => { const [sportSlug, eventSlug, year] = e.split('/'); return { sportSlug, eventSlug, editionYear: Number(year) }; }) });
+  }
+  if (f.articleTypes?.length) out.push({ articleType: { in: f.articleTypes } });
+  if (f.authors?.length) out.push({ authorId: { in: f.authors } });
+  // Absolute and relative windows are both applied, narrowing each other.
+  const from: Date[] = [];
+  if (f.publishedAfter) from.push(new Date(f.publishedAfter));
+  if (f.publishedWithinDays) from.push(new Date(now.getTime() - f.publishedWithinDays * 86_400_000));
+  if (from.length) out.push({ publishedAt: { gte: new Date(Math.max(...from.map((d) => d.getTime()))) } });
+  if (f.publishedBefore) out.push({ publishedAt: { lt: new Date(f.publishedBefore) } });
+  return out;
+}
+
+/**
+ * Exclusion clauses. Null-safe: Article.eventSlug is nullable, and in SQL
+ * `NOT (eventSlug = 'x')` is NULL — not true — for a row with no event, which
+ * would silently drop every event-less article. Each event exclusion is
+ * therefore written as "has no event OR is not this event". sportSlug and
+ * articleType are non-nullable, so a plain notIn is correct for them.
+ */
+function excludeClauses(x: SourceExclusions | undefined): Prisma.ArticleWhereInput[] {
+  if (!x) return [];
+  const out: Prisma.ArticleWhereInput[] = [];
+  if (x.articleIds?.length) out.push({ id: { notIn: x.articleIds } });
+  if (x.sports?.length) out.push({ sportSlug: { notIn: x.sports } });
+  if (x.articleTypes?.length) out.push({ articleType: { notIn: x.articleTypes } });
+  for (const ref of x.events ?? []) {
+    const { sportSlug, eventSlug } = eventRef(ref);
+    out.push({ OR: [{ eventSlug: null }, { NOT: { sportSlug, eventSlug } }] });
+  }
+  return out;
+}
+
+/** True when an already-loaded article is removed by these exclusions. */
+export function isExcluded(article: { id: string; sportSlug?: string | null; eventSlug?: string | null; articleType?: string | null }, x: SourceExclusions | undefined): boolean {
+  if (!x) return false;
+  if (x.articleIds?.includes(article.id)) return true;
+  if (article.sportSlug && x.sports?.includes(article.sportSlug)) return true;
+  if (article.articleType && x.articleTypes?.includes(article.articleType)) return true;
+  if (article.sportSlug && article.eventSlug && x.events?.includes(`${article.sportSlug}/${article.eventSlug}`)) return true;
+  return false;
+}
+
+/**
+ * Prepares a batch of queries: every group scope any of them needs is resolved
+ * in one lookup, after which each query's where clause is built synchronously.
+ */
+export async function prepareQueries(queries: ResolvedQuery[], now = new Date()) {
+  const scopes = await loadGroupScopes(queries.flatMap(groupRefsOf));
+  /** Sources OR'd together, then every filter and exclusion clause AND'd on top. */
+  const whereForQuery = (q: ResolvedQuery): Prisma.ArticleWhereInput => ({
+    AND: [
+      ...(q.sources.length ? [{ OR: q.sources.map((a) => sourceScope(a, scopes)) }] : []),
+      ...filterClauses(q.filters, scopes, now),
+      ...excludeClauses(q.exclude),
+    ],
+  });
+  return { whereForQuery };
+}
+
+/** Single-source form, kept for callers that have no filters or exclusions. */
+export async function prepareSources(sources: AutoSource[]) {
+  const scopes = await loadGroupScopes(sources.map(groupOf).filter((g): g is NonNullable<typeof g> => !!g));
+  return { whereFor: (auto: AutoSource) => sourceScope(auto, scopes) };
+}
+
 
 /**
  * How many rows one source must fetch.
@@ -153,9 +267,14 @@ export interface Selection {
  * repeat one already shown.
  */
 export function resolveSelection({ source, count, manual, automatic, scope }: SelectionInput): Selection {
+  // Exclusions are absolute: they override the automatic query AND an
+  // editor's manual picks. Filters do NOT apply to manual picks (see
+  // SourceFilters) — that is the behaviour that existed before Batch 1.
   const picked = source.mode === 'auto'
     ? []
-    : source.articleIds.map((id) => manual.get(id)).filter((a): a is ArticleSummary => !!a && !scope.ids.has(a.id));
+    : source.articleIds
+        .map((id) => manual.get(id))
+        .filter((a): a is ArticleSummary => !!a && !scope.ids.has(a.id) && !isExcluded(a, source.exclude));
 
   let fill: ArticleSummary[] = [];
   if (source.mode !== 'manual' && picked.length < count) {
@@ -186,40 +305,40 @@ export async function publicArticles(ids: string[]): Promise<Map<string, Article
 }
 
 /**
- * Loads every distinct source in one pass: the group ("discipline") scopes are
- * resolved once, each source then runs its own budgeted candidate query, and
- * totals are counted only for the sources a "more" link asks about.
+ * Loads every distinct query in one pass: all group scopes resolve once, each
+ * query then runs its own budgeted candidate query, and totals are counted
+ * only for the queries a "more" link asks about.
  *
- * Ordering is deterministic (newest first, id as tie-break) so that
- * deduplication, and future offsets, stay stable between requests.
+ * Ordering is deterministic (newest first, id as tie-break) so deduplication,
+ * and future offsets, stay stable between requests.
  */
-export async function loadSources(
-  sources: AutoSource[],
+export async function loadQueries(
+  queries: ResolvedQuery[],
   budgets: Map<string, number>,
   totalsWanted: Set<string> = new Set(),
+  now = new Date(),
 ): Promise<{ candidates: Map<string, ArticleSummary[]>; totals: Map<string, number> }> {
-  if (!sources.length) return { candidates: new Map(), totals: new Map() };
+  if (!queries.length) return { candidates: new Map(), totals: new Map() };
   const prisma = await db();
-  // One group-scope lookup for every source, shared by candidates and totals.
-  const { whereFor } = await prepareSources(sources);
+  const { whereForQuery } = await prepareQueries(queries, now);
   const publicWhere = await publishedArticleWhere();
-  const scopeOf = (auto: AutoSource): Prisma.ArticleWhereInput => ({ AND: [publicWhere, whereFor(auto)] });
-  const counted = sources.filter((auto) => totalsWanted.has(sourceKey(auto)));
+  const scopeOf = (q: ResolvedQuery): Prisma.ArticleWhereInput => ({ AND: [publicWhere, whereForQuery(q)] });
+  const counted = queries.filter((q) => totalsWanted.has(queryKey(q)));
 
   const [rows, counts] = await Promise.all([
-    Promise.all(sources.map((auto) => prisma.article.findMany({
-      where: scopeOf(auto),
+    Promise.all(queries.map((q) => prisma.article.findMany({
+      where: scopeOf(q),
       select: summarySelect,
       orderBy: [{ publishedAt: 'desc' }, { id: 'asc' }],
-      take: budgets.get(sourceKey(auto)) ?? 1,
+      take: budgets.get(queryKey(q)) ?? 1,
     }))),
-    Promise.all(counted.map((auto) => prisma.article.count({ where: scopeOf(auto) }))),
+    Promise.all(counted.map((q) => prisma.article.count({ where: scopeOf(q) }))),
   ]);
 
-  // One summarize pass for every source, rather than repeating the joins.
+  // One summarize pass for every query, rather than repeating the joins.
   const summaries = new Map((await summarize([...new Map(rows.flat().map((a) => [a.id, a])).values()])).map((a) => [a.id, a]));
-  const candidates = new Map(sources.map((auto, i) => [sourceKey(auto), rows[i].map((a) => summaries.get(a.id)!)]));
-  const totals = new Map(sources.map((auto) => [sourceKey(auto), 0]));
-  counted.forEach((auto, i) => totals.set(sourceKey(auto), counts[i]));
+  const candidates = new Map(queries.map((q, i) => [queryKey(q), rows[i].map((a) => summaries.get(a.id)!)]));
+  const totals = new Map(queries.map((q) => [queryKey(q), 0]));
+  counted.forEach((q, i) => totals.set(queryKey(q), counts[i]));
   return { candidates, totals };
 }

@@ -6,7 +6,7 @@
  */
 
 import {
-  BLOCK_PLACEMENTS, SOCIAL_PLATFORMS, INTRO_STYLES, type IntroAppearance, type AnnouncementsConfig, type ArticleSource, type AutoSource, type BlocksConfig, type CtaLink,
+  BLOCK_PLACEMENTS, SOCIAL_PLATFORMS, INTRO_STYLES, type IntroAppearance, type AnnouncementsConfig, type ArticleSource, type AutoSource, type BlocksConfig, type CtaLink, type SourceExclusions, type SourceFilters,
   type FooterConfig, type HomeSection, type HomepageConfig, type NavigationConfig, type SiteArea, type SiteExperienceDocs,
 } from './types';
 import { validateSafeUrl } from '../../../server/validation';
@@ -21,6 +21,16 @@ function obj(v: unknown, path: string, keys: string[]): Obj {
   const extra = Object.keys(o).filter((k) => !keys.includes(k));
   if (extra.length) fail(path, `unknown field(s): ${extra.join(', ')}`);
   const missing = keys.filter((k) => !(k in o));
+  if (missing.length) fail(path, `missing field(s): ${missing.join(', ')}`);
+  return o;
+}
+/** Like obj(), but `optional` keys may be absent. Unknown keys are still rejected. */
+function objOpt(v: unknown, path: string, required: string[], optional: string[]): Obj {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) fail(path, 'must be an object');
+  const o = v as Obj;
+  const extra = Object.keys(o).filter((k) => !required.includes(k) && !optional.includes(k));
+  if (extra.length) fail(path, `unknown field(s): ${extra.join(', ')}`);
+  const missing = required.filter((k) => !(k in o));
   if (missing.length) fail(path, `missing field(s): ${missing.join(', ')}`);
   return o;
 }
@@ -104,13 +114,75 @@ function autoSource(v: unknown, path: string): AutoSource {
   if (kind === 'type' && !/^[\p{L}\p{N}][\p{L}\p{N} &'’/().,-]{0,58}[\p{L}\p{N})]$/u.test(value)) fail(`${path}.value`, 'must be an article category name');
   return { kind, value } as AutoSource;
 }
+// ── Batch 1: bounded, named filter and exclusion fields ──
+const MAX_FILTER_ITEMS = 20;
+const TYPE_NAME = /^[\p{L}\p{N}][\p{L}\p{N} &'\u2019/().,-]{0,58}[\p{L}\p{N})]$/u;
+
+/** A bounded list of unique, pattern-checked strings. Absent stays absent. */
+function slugList(v: unknown, path: string, pattern: RegExp, what: string, max = MAX_FILTER_ITEMS): string[] {
+  const list = arr(v, path, max).map((x, i) => {
+    const s = typeof x === 'string' ? x.trim() : fail(`${path}[${i}]`, `must be ${what}`);
+    return pattern.test(s) ? s : fail(`${path}[${i}]`, `must be ${what}`);
+  });
+  if (!list.length) fail(path, 'must not be empty when present');
+  if (new Set(list).size !== list.length) fail(path, 'contains the same value twice');
+  return list;
+}
+/** An ISO calendar date (YYYY-MM-DD) or full timestamp. */
+function isoDate(v: unknown, path: string): string {
+  const s = typeof v === 'string' ? v.trim() : fail(path, 'must be a date');
+  if (!/^\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?$/.test(s) || Number.isNaN(Date.parse(s))) fail(path, 'must be a date like 2026-01-31');
+  return s;
+}
+
+const SPORT_GROUP = /^[a-z0-9]+(-[a-z0-9]+)*\/[a-z0-9]+(-[a-z0-9]+)*$/;
+const EDITION_REF = /^[a-z0-9]+(-[a-z0-9]+)*\/[a-z0-9]+(-[a-z0-9]+)*\/\d{4}$/;
+
+function filters(v: unknown, path: string): SourceFilters {
+  const keys = ['sports', 'groups', 'events', 'editions', 'articleTypes', 'authors', 'publishedAfter', 'publishedBefore', 'publishedWithinDays'];
+  const o = objOpt(v, path, [], keys);
+  const f: SourceFilters = {};
+  if ('sports' in o) f.sports = slugList(o.sports, `${path}.sports`, SLUG, 'a sport slug');
+  if ('groups' in o) f.groups = slugList(o.groups, `${path}.groups`, SPORT_GROUP, '"<sport>/<group>"');
+  if ('events' in o) f.events = slugList(o.events, `${path}.events`, SPORT_GROUP, '"<sport>/<event>"');
+  if ('editions' in o) f.editions = slugList(o.editions, `${path}.editions`, EDITION_REF, '"<sport>/<event>/<year>"');
+  if ('articleTypes' in o) f.articleTypes = slugList(o.articleTypes, `${path}.articleTypes`, TYPE_NAME, 'an article category name');
+  if ('authors' in o) f.authors = slugList(o.authors, `${path}.authors`, ARTICLE_ID, 'an author id');
+  if ('publishedAfter' in o) f.publishedAfter = isoDate(o.publishedAfter, `${path}.publishedAfter`);
+  if ('publishedBefore' in o) f.publishedBefore = isoDate(o.publishedBefore, `${path}.publishedBefore`);
+  if ('publishedWithinDays' in o) f.publishedWithinDays = int(o.publishedWithinDays, `${path}.publishedWithinDays`, 1, 3650);
+  if (f.publishedAfter && f.publishedBefore && Date.parse(f.publishedAfter) >= Date.parse(f.publishedBefore)) {
+    fail(`${path}.publishedBefore`, 'must be after publishedAfter');
+  }
+  return f;
+}
+
+function exclusions(v: unknown, path: string): SourceExclusions {
+  const o = objOpt(v, path, [], ['articleIds', 'sports', 'events', 'articleTypes']);
+  const x: SourceExclusions = {};
+  if ('articleIds' in o) x.articleIds = slugList(o.articleIds, `${path}.articleIds`, ARTICLE_ID, 'an article id');
+  if ('sports' in o) x.sports = slugList(o.sports, `${path}.sports`, SLUG, 'a sport slug');
+  if ('events' in o) x.events = slugList(o.events, `${path}.events`, SPORT_GROUP, '"<sport>/<event>"');
+  if ('articleTypes' in o) x.articleTypes = slugList(o.articleTypes, `${path}.articleTypes`, TYPE_NAME, 'an article category name');
+  return x;
+}
+
 function source(v: unknown, path: string): ArticleSource {
-  const o = obj(v, path, ['mode', 'auto', 'articleIds']);
+  const o = objOpt(v, path, ['mode', 'auto', 'articleIds'], ['sources', 'filters', 'exclude']);
   const mode = oneOf(o.mode, `${path}.mode`, ['auto', 'manual', 'mixed'] as const);
   const articleIds = arr(o.articleIds, `${path}.articleIds`, 12).map((x, i) => (typeof x === 'string' && ARTICLE_ID.test(x) ? x : fail(`${path}.articleIds[${i}]`, 'must be an article id')));
   if (new Set(articleIds).size !== articleIds.length) fail(`${path}.articleIds`, 'the same article is selected twice');
   if (mode !== 'auto' && !articleIds.length) fail(`${path}.articleIds`, 'choose at least one article');
-  return { mode, auto: autoSource(o.auto, `${path}.auto`), articleIds };
+  const out: ArticleSource = { mode, auto: autoSource(o.auto, `${path}.auto`), articleIds };
+  if ('sources' in o) {
+    const list = arr(o.sources, `${path}.sources`, 8).map((x, i) => autoSource(x, `${path}.sources[${i}]`));
+    if (!list.length) fail(`${path}.sources`, 'must not be empty when present');
+    if (new Set(list.map((x) => JSON.stringify([x.kind, 'value' in x ? x.value : '']))).size !== list.length) fail(`${path}.sources`, 'contains the same source twice');
+    out.sources = list;
+  }
+  if ('filters' in o) out.filters = filters(o.filters, `${path}.filters`);
+  if ('exclude' in o) out.exclude = exclusions(o.exclude, `${path}.exclude`);
+  return out;
 }
 
 function introAppearance(v: unknown, path: string): IntroAppearance {

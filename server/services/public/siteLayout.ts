@@ -17,7 +17,7 @@ import {
 // scopes, canonical source keys, per-source budgets and deduplication all
 // live there, so another layout reuses it instead of growing a second fetcher.
 import {
-  publicArticles, sourceKey, sourceBudgets, createDedupeScope, resolveSelection, loadSources,
+  publicArticles, queryOf, queryKey, sourceBudgets, createDedupeScope, resolveSelection, loadQueries,
 } from './contentQuery';
 import { editionPath } from '../../../src/lib/paths';
 import { effectiveDocuments } from '../../siteExperience';
@@ -71,19 +71,23 @@ export async function getHomepageSections(docs: SiteExperienceDocs, layout: Site
   const introImages = new Map((imageIds.length ? await prisma.mediaItem.findMany({ where: { id: { in: imageIds }, copyrightReview: { not: 'restricted' } } }) : []).map((m) => [m.id, toMediaAsset(m)]));
 
   const articleSections = sections.filter((s): s is Extract<HomeSection, { type: 'featured' | 'articles' }> => 'source' in s);
-  const sources = [...new Map(articleSections.map((s) => [sourceKey(s.source.auto), s.source.auto])).values()];
-  // Each source's row budget covers only the sections that can take candidates
+  // A section's identity is its whole effective query (sources, filters,
+  // exclusions), not just its source, so two sections that differ only by a
+  // filter no longer share candidates.
+  const sectionQueries = new Map(articleSections.map((s) => [s.id, queryOf(s.source)]));
+  const queries = [...new Map(articleSections.map((s) => [queryKey(sectionQueries.get(s.id)!), sectionQueries.get(s.id)!])).values()];
+  // Each query's row budget covers only the sections that can take candidates
   // from it (those at or before its last consumer), instead of every section on
-  // the page. `headroom` is where future offsets and exclusion rules reserve
-  // spare rows so a later section cannot be starved; there are none yet.
-  const budgets = sourceBudgets(articleSections.map((s) => ({ key: sourceKey(s.source.auto), count: s.count })), 0);
-  const totalsWanted = new Set(articleSections.filter((s) => s.type === 'articles' && s.moreLink).map((s) => sourceKey(s.source.auto)));
+  // the page. `headroom` is where future offsets reserve spare rows so a later
+  // section cannot be starved; exclusions are applied in SQL, so they need none.
+  const budgets = sourceBudgets(articleSections.map((s) => ({ key: queryKey(sectionQueries.get(s.id)!), count: s.count })), 0);
+  const totalsWanted = new Set(articleSections.filter((s) => s.type === 'articles' && s.moreLink).map((s) => queryKey(sectionQueries.get(s.id)!)));
   const [manual, featuredEventRows, sportRows, upcomingRows, articleSources] = await Promise.all([
     publicArticles(manualIds),
     has('featuredEvents') ? prisma.sportEvent.findMany({ where: visibleEventWhere({ featured: true }) }) : Promise.resolve([]),
     has('sportsGrid') || has('upcomingEditions') ? prisma.sport.findMany({ where: { isVisible: true }, orderBy: { order: 'asc' }, include: { iconMedia: { select: { url: true, variants: true } } } }) : Promise.resolve([]),
     has('upcomingEditions') ? prisma.eventEdition.findMany({ where: { AND: [{ event: visibleEventWhere() }, editionTimingWhere('upcoming')] }, orderBy: editionTimingOrder('upcoming'), take: 12 }) : Promise.resolve([]),
-    loadSources(sources, budgets, totalsWanted),
+    loadQueries(queries, budgets, totalsWanted),
   ]);
   const { candidates: automatic, totals } = articleSources;
   const [featuredEvents, counts] = await Promise.all([
@@ -98,8 +102,8 @@ export async function getHomepageSections(docs: SiteExperienceDocs, layout: Site
 
   // Article sections resolve top to bottom so later automatic sections skip what is already shown.
   const scope = createDedupeScope();
-  const resolveArticles = (source: ArticleSource, count: number) =>
-    resolveSelection({ source, count, manual, automatic: automatic.get(sourceKey(source.auto)) ?? [], scope }).articles;
+  const resolveArticles = (sectionId: string, source: ArticleSource, count: number) =>
+    resolveSelection({ source, count, manual, automatic: automatic.get(queryKey(sectionQueries.get(sectionId)!)) ?? [], scope }).articles;
 
   const sportName = new Map(sportRows.map((s) => [s.slug, s.name]));
   const out: ResolvedSection[] = [];
@@ -119,8 +123,8 @@ export async function getHomepageSections(docs: SiteExperienceDocs, layout: Site
       }
       case 'adSlot': out.push({ id: s.id, type: s.type, slot: s.slot }); break;
       case 'featured': case 'articles': {
-        const articles = resolveArticles(s.source, s.count);
-        if (articles.length) out.push({ id: s.id, type: s.type, section: s, articles, total: s.type === 'articles' && s.moreLink ? totals.get(sourceKey(s.source.auto)) ?? 0 : 0 });
+        const articles = resolveArticles(s.id, s.source, s.count);
+        if (articles.length) out.push({ id: s.id, type: s.type, section: s, articles, total: s.type === 'articles' && s.moreLink ? totals.get(queryKey(sectionQueries.get(s.id)!)) ?? 0 : 0 });
         break;
       }
       case 'featuredEvents': { const events = featuredEvents.slice(0, s.count); if (events.length) out.push({ id: s.id, type: s.type, section: s, events }); break; }

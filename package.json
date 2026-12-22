@@ -102,7 +102,8 @@
     "perf:seed": "tsx server/scripts/perf-seed.ts",
     "perf:scale": "tsx server/scripts/perf-scale.ts",
     "verify:render-staging": "tsx server/scripts/verify-render-staging.ts",
-    "test:content-query": "tsx server/scripts/verify-content-query.ts"
+    "test:content-query": "tsx server/scripts/verify-content-query.ts",
+    "test:content-query-filters": "tsx server/scripts/verify-content-query-filters.ts"
   },
   "dependencies": {
     "@ffprobe-installer/ffprobe": "^2.1.2",

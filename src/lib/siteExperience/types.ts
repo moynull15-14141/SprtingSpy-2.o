@@ -16,11 +16,64 @@ export type AutoSource =
   | { kind: 'event'; value: string } // "<sportSlug>/<eventSlug>"
   | { kind: 'type'; value: string }; // article type (category)
 
+/**
+ * Narrowing rules for the automatic query (SS-DEV-02C, Batch 1).
+ *
+ * Semantics, fixed and deliberate:
+ *   - Selections WITHIN one field are OR'd   (sports: [a, b] -> a or b).
+ *   - Separate fields are AND'd              (sports AND articleTypes).
+ *   - Filters narrow the AUTOMATIC query only. They never apply to manually
+ *     chosen articles, which is the behaviour that existed before filters and
+ *     is preserved on purpose: an editor's explicit pick is not silently
+ *     dropped because it falls outside the section's query. Use `exclude` to
+ *     remove an article from every path.
+ * Every field is optional; a query with none behaves exactly as before.
+ */
+export interface SourceFilters {
+  /** Sport slugs. */
+  sports?: string[];
+  /** "<sport>/<group>" — one group of a sport, with the same membership as its landing page. */
+  groups?: string[];
+  /** "<sport>/<event>". */
+  events?: string[];
+  /** "<sport>/<event>/<year>". */
+  editions?: string[];
+  /** Article type (category) names. */
+  articleTypes?: string[];
+  /** Author ids. */
+  authors?: string[];
+  /** Absolute publication window, ISO date (inclusive from / exclusive to). */
+  publishedAfter?: string;
+  publishedBefore?: string;
+  /** Relative window, in days back from now. Combined with the absolute window as AND. */
+  publishedWithinDays?: number;
+}
+
+/**
+ * Removals. Exclusions are absolute: they override the automatic query AND
+ * manual selections, so an excluded article can never appear in a section.
+ */
+export interface SourceExclusions {
+  articleIds?: string[];
+  sports?: string[];
+  /** "<sport>/<event>". */
+  events?: string[];
+  articleTypes?: string[];
+}
+
 export interface ArticleSource {
   /** manual = only the chosen articles; auto = the query; mixed = chosen first, then the query fills the rest. */
   mode: 'auto' | 'manual' | 'mixed';
   auto: AutoSource;
   articleIds: string[];
+  /**
+   * Several automatic sources, combined with OR. When present and non-empty it
+   * REPLACES `auto` for querying; `auto` is kept so existing documents, and
+   * editors that only ever set one source, keep working unchanged.
+   */
+  sources?: AutoSource[];
+  filters?: SourceFilters;
+  exclude?: SourceExclusions;
 }
 
 interface SectionBase { id: string; enabled: boolean }
