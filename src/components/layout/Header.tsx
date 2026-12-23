@@ -516,7 +516,20 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
                 </ul>
               </div>
             ) : item.icon === 'search' ? (
-              <form key={item.id} role="search" aria-label="Mobile search" onSubmit={submitSearch} className="px-3 py-2">
+              /* SS-DEV-02H: a search item is a configured navigation link that
+                 also offers a quick search. Rendering only the form dropped the
+                 editor's destination and mobile label, leaving the configured
+                 page unreachable from the mobile menu unless a query was typed. */
+              <div key={item.id}>
+                <SiteLink
+                  href={item.href}
+                  newTab={item.newTab}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="block w-full text-left px-3 py-2 text-base font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-md"
+                >
+                  {item.mobileLabel || item.label}
+                </SiteLink>
+              <form role="search" aria-label="Mobile search" onSubmit={submitSearch} className="px-3 py-2">
                 <label htmlFor="mobile-header-search-query" className="sr-only">Search articles, sports and events</label>
                 <div className="flex items-center gap-2">
                   <input
@@ -534,6 +547,7 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
                   </button>
                 </div>
               </form>
+              </div>
             ) : (
               <SiteLink
                 key={item.id}

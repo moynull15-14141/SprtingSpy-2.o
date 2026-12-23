@@ -196,6 +196,42 @@ try {
   assert.equal(await reopened.getByLabel('Message', { exact: true }).inputValue(), 'Nothing here during the off-season.');
   pass('a saved advanced configuration reloads into the controls unchanged');
 
+  // ── End to end: configuration -> preview -> published public page ──────
+  // The articles the preview promised must be the articles visitors get, in
+  // the same order, from the same configuration.
+  const previewed = await preview.locator('ol > li span.font-semibold').allTextContents();
+  assert(previewed.length > 0, 'the preview resolved nothing to compare against');
+  await panel.getByRole('navigation', { name: 'Site Experience areas', exact: true }).getByRole('button', { name: 'Preview / Publish', exact: true }).click();
+  await panel.getByRole('button', { name: 'Publish Homepage', exact: true }).click();
+  await page.getByText('Published. Visitors see this version on their next page load.', { exact: true }).waitFor({ timeout: 20_000 });
+  const publicPage = await context.newPage();
+  const publicErrors: string[] = [];
+  publicPage.on('pageerror', (e) => publicErrors.push(String(e)));
+  await publicPage.goto(`${base}/`);
+  const section = publicPage.locator('[data-section="fetcher"]');
+  await section.waitFor({ timeout: 20_000 });
+  const rendered = (await section.getByRole('heading').allTextContents()).map((x) => x.trim()).filter(Boolean);
+  const shown = previewed.map((x) => x.trim());
+  assert(shown.every((title) => rendered.some((h) => h.includes(title) || title.includes(h))),
+    `the public page does not show the previewed articles\npreviewed=${JSON.stringify(shown)}\nrendered=${JSON.stringify(rendered)}`);
+  assert.equal(rendered.filter((h) => shown.some((title) => h.includes(title) || title.includes(h))).length, shown.length,
+    'the public page shows a different number of articles than the preview');
+  assert.deepEqual(publicErrors, [], 'the public page reported errors');
+  pass(`a fully configured advanced section publishes and renders its ${shown.length} previewed article(s) publicly`);
+
+  // The same header the public page just rendered must honour a configured
+  // navigation link on a phone, not replace it with a search box (SS-DEV-02H).
+  await publicPage.setViewportSize({ width: 390, height: 844 });
+  await publicPage.reload();
+  await publicPage.getByRole('button', { name: 'Toggle Navigation Menu', exact: true }).click();
+  const searchLink = publicPage.getByRole('link', { name: 'Search Database', exact: true });
+  assert(await searchLink.isVisible(), 'the configured search navigation link is missing from the mobile menu');
+  assert(await publicPage.getByRole('search', { name: 'Mobile search' }).isVisible(), 'the quick search box was lost');
+  await searchLink.click();
+  await publicPage.waitForURL(/\/search\/?$/, { timeout: 20_000 });
+  pass('a configured search navigation item offers both its link and the quick search on mobile');
+  await publicPage.close();
+
   // ── Responsive and accessible ──
   await page.setViewportSize({ width: 390, height: 844 });
   // Report what overflows, not just that something does, so a regression names itself.
