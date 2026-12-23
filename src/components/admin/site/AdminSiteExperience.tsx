@@ -108,7 +108,7 @@ export function AdminSiteExperience() {
       </>}
       {active && <>
         <h3 className="font-serif text-xl font-bold">{names[active.area]}</h3>
-        {active.area === 'homepage' && <HomepageEditor value={documents.homepage} onChange={(d) => change('homepage', d)} blocks={documents.blocks.items} />}
+        {active.area === 'homepage' && <HomepageEditor value={documents.homepage} onChange={(d) => change('homepage', d)} blocks={documents.blocks.items} unsaved={dirtyAreas.some((a) => a.area === 'homepage')} />}
         {active.area === 'navigation' && <NavigationEditor value={documents.navigation} onChange={(d) => change('navigation', d)} />}
         {active.area === 'footer' && <FooterEditor value={documents.footer} onChange={(d) => change('footer', d)} />}
         {active.area === 'announcements' && <AnnouncementsEditor value={documents.announcements} onChange={(d) => change('announcements', d)} />}

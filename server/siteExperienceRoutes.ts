@@ -7,6 +7,7 @@
  *   DELETE /:area/schedule           cancel a scheduled change                     same as publish
  *   POST   /:area/discard            drop unpublished changes                       Admin, Editor
  *   POST   /preview                  { enabled } preview drafts on the public site  Admin, Editor
+ *   POST   /homepage/resolve         { document } resolve an UNSAVED homepage draft   Admin, Editor
  *
  * Navigation and footer shape the whole site, so only Admins publish them.
  * Nothing here is public: visitors only ever receive published documents,
@@ -18,6 +19,7 @@ import { requireRole, type AuthLookup } from './auth';
 import { ADMIN_ONLY_PUBLISH, SITE_AREAS, type SiteArea } from '../src/lib/siteExperience/types';
 import { SITE_PREVIEW_COOKIE } from '../src/lib/siteExperience/preview';
 import { areaStates, cancelSchedule, discardDraft, publish, saveDraft, schedule, SiteExperienceError } from './siteExperience';
+import { previewHomepage } from './siteExperiencePreview';
 import { createRateLimiter } from './rateLimit';
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
@@ -90,6 +92,21 @@ export function siteExperienceRouter(getLookup: () => AuthLookup) {
       ? `${SITE_PREVIEW_COOKIE}=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=3600${secure}`
       : `${SITE_PREVIEW_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`);
     return res.json({ preview: req.body.enabled });
+  }));
+
+  /**
+   * Live Data Fetcher preview (SS-DEV-02F). Resolves an unsaved homepage draft
+   * through the shared resolver and returns the articles each section would
+   * show, with its resolution diagnostics. Read-only: nothing is saved,
+   * published or cached, and the submitted document is discarded afterwards.
+   * Staff-only through the router's role gate, and rate limited with the other
+   * write-shaped routes so a noisy editor cannot hammer the database.
+   */
+  router.post('/homepage/resolve', staff, wrap(async (req, res) => {
+    if (!onlyKeys(req.body, ['document']) || !('document' in req.body)) return res.status(400).json({ error: 'Send { document }.' });
+    const result = await previewHomepage(req.body.document);
+    if (result.error) return res.status(400).json({ error: result.error });
+    return res.json(result.preview);
   }));
 
   return router;

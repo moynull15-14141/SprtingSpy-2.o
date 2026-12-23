@@ -33,13 +33,21 @@ export function Toggle({ label, checked, onChange }: { label: string; checked: b
   );
 }
 
+/**
+ * A labelled select. The label is associated by `for`/`id` rather than by
+ * wrapping the control: a <label> that contains a <select> takes every option's
+ * text into its own text content, so the control's accessible name would read
+ * as the label followed by the whole option list.
+ */
 export function Select<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  const id = useId();
   return (
-    <label className={labelClass}>{label}
-      <select value={value} onChange={(e) => onChange(e.target.value as T)} className={inputClass}>
+    <div className="min-w-0">
+      <label htmlFor={id} className={labelClass}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value as T)} className={`${inputClass} min-w-0`}>
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
-    </label>
+    </div>
   );
 }
 

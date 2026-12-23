@@ -14,6 +14,8 @@ import {
   type HomeSection, type HomepageConfig, type NavigationConfig, type SocialPlatform,
 } from '../../../lib/siteExperience/types';
 import { ArticlePicker, DateTimeField, LinkFields, Pill, RowControls, Select, Text, Toggle, inputClass, labelClass, move, newId } from './fields';
+import { DataFetcherEditor } from './DataFetcherEditor';
+import { SectionPreview } from './SectionPreview';
 
 const card = 'rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-950';
 const addBtn = 'inline-flex items-center gap-1.5 rounded-lg border border-dashed border-stone-400 px-3 py-2 text-xs font-semibold text-stone-700 hover:border-amber-500 hover:text-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-stone-600 dark:text-stone-200';
@@ -40,40 +42,14 @@ function newSection(type: HomeSection['type']): HomeSection {
   }
 }
 
-function SourceEditor({ value, onChange, max }: { value: ArticleSource; onChange: (v: ArticleSource) => void; max: number }) {
-  const { sports, events, articleTypes, disciplines } = useApp();
-  const auto = value.auto;
-  // PHASE R: categories come from the database-backed Article Types.
-  const ARTICLE_TYPES = articleTypes.filter((t) => t.isActive || (auto.kind === 'type' && t.name === auto.value)).map((t) => t.name);
-  const setAuto = (kind: AutoSource['kind']) => onChange({ ...value, auto: kind === 'latest' ? { kind } : { kind, value: kind === 'type' ? ARTICLE_TYPES[0] : kind === 'sport' ? sports[0]?.slug ?? '' : events[0] ? `${events[0].sportSlug}/${events[0].slug}` : '' } as AutoSource });
-  return (
-    <div className="space-y-3 rounded-lg bg-stone-50 p-3 dark:bg-stone-900/60">
-      <Select label="Content source" value={value.mode} onChange={(mode) => onChange({ ...value, mode })} options={[['auto', 'Automatic'], ['manual', 'Manual — chosen articles only'], ['mixed', 'Mixed — chosen first, then automatic']]} />
-      {value.mode !== 'auto' && <ArticlePicker label="Chosen articles" value={value.articleIds} max={max} onChange={(articleIds) => onChange({ ...value, articleIds })} />}
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Select label={value.mode === 'manual' ? 'Fallback if a chosen article is unavailable' : 'Automatic source'} value={auto.kind} onChange={setAuto} options={[['latest', 'Latest articles'], ['sport', 'Latest from a sport or group'], ['event', 'Latest from an event'], ['type', 'Latest in a category']]} />
-        {auto.kind === 'sport' && (
-          <div className={labelClass}>Sport / Group
-            <SportGroupPicker className="mt-1 font-normal" label="Sport or group" sports={sports} groups={disciplines}
-              sportSlug={auto.value.split('/')[0]} groupSlug={auto.value.split('/')[1] ?? ''}
-              onChange={(sport, group) => onChange({ ...value, auto: { kind: 'sport', value: group ? `${sport}/${group}` : sport } })} />
-          </div>
-        )}
-        {auto.kind === 'event' && <Select label="Event" value={auto.value} onChange={(v) => onChange({ ...value, auto: { kind: 'event', value: v } })} options={events.map((e) => [`${e.sportSlug}/${e.slug}`, e.name])} />}
-        {auto.kind === 'type' && <Select label="Category" value={auto.value} onChange={(v) => onChange({ ...value, auto: { kind: 'type', value: v } })} options={ARTICLE_TYPES.map((t) => [t, t])} />}
-      </div>
-    </div>
-  );
-}
-
 function Count({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
   return <label className={labelClass}>{label}<input type="number" min={min} max={max} value={value} onChange={(e) => onChange(Math.max(min, Math.min(max, Number(e.target.value) || min)))} className={`${inputClass} w-24`} /></label>;
 }
 
-function SectionFields({ s, set, blocks }: { s: HomeSection; set: (s: HomeSection) => void; blocks: GlobalBlock[] }) {
+function SectionFields({ s, set, blocks, document, unsaved }: { s: HomeSection; set: (s: HomeSection) => void; blocks: GlobalBlock[]; document: HomepageConfig; unsaved: boolean }) {
   switch (s.type) {
     case 'intro': return (
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         <Text label="Eyebrow (use ' · ' to split into two parts)" value={s.eyebrow} max={120} onChange={(eyebrow) => set({ ...s, eyebrow })} />
         <Text label="Headline" value={s.title} max={200} onChange={(title) => set({ ...s, title })} />
         <Text label="Text" value={s.text} max={600} multiline onChange={(text) => set({ ...s, text })} />
@@ -85,21 +61,22 @@ function SectionFields({ s, set, blocks }: { s: HomeSection; set: (s: HomeSectio
       </div>
     );
     case 'featured': return (
-      <div className="grid gap-3">
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto]"><Text label="Label (optional)" value={s.label} max={60} onChange={(label) => set({ ...s, label })} /><Count label="Stories (1 main + up to 3)" value={s.count} min={1} max={4} onChange={(count) => set({ ...s, count })} /></div>
+      <div className="grid grid-cols-1 gap-3">
+        <Text label="Label (optional)" value={s.label} max={60} onChange={(label) => set({ ...s, label })} />
         <Select label="Hero layout" value={s.layout ?? 'lead-grid'} onChange={(layout) => set({ ...s, layout })} options={[['lead-grid', 'Lead story with secondary stories'], ['grid', 'Equal story cards']]} />
-        <SourceEditor value={s.source} max={4} onChange={(source) => set({ ...s, source })} />
+        <DataFetcherEditor value={s.source} onChange={(source) => set({ ...s, source })}
+          count={s.count} onCount={(count) => set({ ...s, count })} countLabel="Stories (1 main + up to 3)" countMax={4} />
+        <SectionPreview document={document} sectionId={s.id} unsaved={unsaved} />
       </div>
     );
     case 'articles': return (
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         <div className="grid gap-3 sm:grid-cols-2"><Text label="Eyebrow" value={s.eyebrow} max={80} onChange={(eyebrow) => set({ ...s, eyebrow })} /><Text label="Title" value={s.title} max={120} onChange={(title) => set({ ...s, title })} /></div>
-        <div className="flex flex-wrap gap-3">
-          <Select label="Layout" value={s.layout} onChange={(layout) => set({ ...s, layout })} options={[['lead-grid', 'Lead story + grid + list'], ['grid', 'Card grid'], ['list', 'Compact list']]} />
-          <Count label="Articles" value={s.count} min={1} max={12} onChange={(count) => set({ ...s, count })} />
-        </div>
-        <SourceEditor value={s.source} max={12} onChange={(source) => set({ ...s, source })} />
+        <Select label="Layout" value={s.layout} onChange={(layout) => set({ ...s, layout })} options={[['lead-grid', 'Lead story + grid + list'], ['grid', 'Card grid'], ['list', 'Compact list']]} />
+        <DataFetcherEditor value={s.source} onChange={(source) => set({ ...s, source })}
+          count={s.count} onCount={(count) => set({ ...s, count })} countLabel="Articles" countMax={12} />
         <LinkFields label="'View all' link" optional value={s.moreLink} onChange={(moreLink) => set({ ...s, moreLink })} />
+        <SectionPreview document={document} sectionId={s.id} unsaved={unsaved} />
       </div>
     );
     case 'featuredEvents': case 'upcomingEditions': return (
@@ -127,13 +104,18 @@ function SectionFields({ s, set, blocks }: { s: HomeSection; set: (s: HomeSectio
 }
 
 function sectionSummary(s: HomeSection): string {
-  if ('source' in s) return `${s.source.mode} · ${autoLabel(s.source.auto)}${s.source.mode !== 'auto' && s.source.articleIds.length ? ` · ${s.source.articleIds.length} chosen` : ''} · ${s.count}`;
+  if ('source' in s) {
+    const src = s.source;
+    const sources = src.sources?.length ? `${autoLabel(src.sources[0])} +${src.sources.length - 1} more` : autoLabel(src.auto);
+    const advanced = (['filters', 'exclude', 'sort', 'offset', 'dedupe', 'fallback', 'emptyState', 'manualFiltering'] as const).filter((k) => k in src).length;
+    return `${src.mode} · ${sources}${src.mode !== 'auto' && src.articleIds.length ? ` · ${src.articleIds.length} chosen` : ''} · ${s.count}${advanced ? ` · ${advanced} advanced` : ''}`;
+  }
   if (s.type === 'adSlot') return s.slot;
   if (s.type === 'block') return s.blockId || 'no block chosen';
   return 'title' in s ? s.title : '';
 }
 
-export function HomepageEditor({ value, onChange, blocks }: { value: HomepageConfig; onChange: (v: HomepageConfig) => void; blocks: GlobalBlock[] }) {
+export function HomepageEditor({ value, onChange, blocks, unsaved = false }: { value: HomepageConfig; onChange: (v: HomepageConfig) => void; blocks: GlobalBlock[]; unsaved?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<HomeSection['type']>('articles');
   const setAt = (i: number, s: HomeSection) => onChange({ sections: value.sections.map((x, j) => (j === i ? s : x)) });
@@ -151,7 +133,7 @@ export function HomepageEditor({ value, onChange, blocks }: { value: HomepageCon
               <Toggle label={s.enabled ? 'Visible' : 'Hidden'} checked={s.enabled} onChange={(enabled) => setAt(i, { ...s, enabled })} />
               <RowControls index={i} count={value.sections.length} label={SECTION_LABEL[s.type]} onMove={(to) => onChange({ sections: move(value.sections, i, to) })} onRemove={() => onChange({ sections: value.sections.filter((_, j) => j !== i) })} />
             </div>
-            {open === s.id && <div className="mt-4 border-t border-stone-200 pt-4 dark:border-stone-800"><SectionFields s={s} blocks={blocks} set={(n) => setAt(i, n)} /></div>}
+            {open === s.id && <div className="mt-4 border-t border-stone-200 pt-4 dark:border-stone-800"><SectionFields s={s} blocks={blocks} document={value} unsaved={unsaved} set={(n) => setAt(i, n)} /></div>}
           </li>
         ))}
       </ol>
