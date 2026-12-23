@@ -50,13 +50,37 @@ export const publicCacheDisabled = () => ttlMs() === 0;
  * Failed loads are not kept (the next request retries).
  */
 export function cached<A extends unknown[], R>(name: string, loader: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  return cachedWithKey(name, (...args: A) => JSON.stringify(args), loader);
+}
+
+/**
+ * The same cache, with the key derived from the arguments by `keyOf` instead
+ * of by serialising them (SS-DEV-02G).
+ *
+ * This exists so a loader can be given an argument that it needs but that must
+ * NOT be part of the key — a resolved layout, say, which is far too large to
+ * serialise and whose identity is a digest of its configuration. Deriving the
+ * key from the very value the loader is handed is what makes it impossible for
+ * the key and the work to describe different configurations; a loader that
+ * re-fetched its input could silently disagree with its own key.
+ *
+ * `keyOf` must be deterministic and must cover everything that changes the
+ * result. Everything else — the generation, the TTL, the write-in-flight
+ * bypass, the entry bound — is shared with `cached`, because this is the same
+ * store and the same code path, not a second layer.
+ */
+export function cachedWithKey<A extends unknown[], R>(
+  name: string,
+  keyOf: (...args: A) => string,
+  loader: (...args: A) => Promise<R>,
+): (...args: A) => Promise<R> {
   return (...args: A) => {
     const ttl = ttlMs();
     // PHASE R.1: while a content write is in progress the database is the only
     // source of truth — a read could otherwise cache a pre-commit value that a
     // request arriving between the commit and the invalidation would be served.
     if (ttl === 0 || store.writesInFlight > 0) return loader(...args);
-    const key = `${name}:${JSON.stringify(args)}`;
+    const key = `${name}:${keyOf(...args)}`;
     const now = Date.now();
     const hit = store.entries.get(key);
     if (hit && hit.generation === store.generation && now - hit.at < ttl) {

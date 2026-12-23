@@ -10,7 +10,7 @@ import { cached } from '../../server/publicCache';
 import { searchPublic } from '../../server/services/public/search';
 import { featureFlags } from '../../server/features';
 import { cookies } from 'next/headers';
-import { getSiteLayout, getHomepageSections } from '../../server/services/public/siteLayout';
+import { cachedSiteLayout, getSiteLayout, resolveHomepageSections } from '../../server/services/public/siteLayout';
 import { SITE_PREVIEW_COOKIE } from './siteExperience/preview';
 import { BRANDING } from '../config/branding';
 
@@ -97,13 +97,7 @@ export const getSiteLayoutForRequest = cache(async () => {
   // Staff previews read drafts live; visitors share the cached published layout.
   return preview ? getSiteLayout({ preview }) : cachedSiteLayout();
 });
-const cachedSiteLayout = cached('siteLayout', () => getSiteLayout({ preview: false }));
-const cachedHomepage = cached('homepage', async () => {
-  const layout = await cachedSiteLayout();
-  return getHomepageSections(layout.docs, layout);
-});
-
-export const getHomepage = cache(async () => {
-  const layout = await getSiteLayoutForRequest();
-  return layout.preview ? getHomepageSections(layout.docs, layout) : cachedHomepage();
-});
+// SS-DEV-02G: the layout cache and the homepage's cache identity live with the
+// consumer, in siteLayout.ts, so this file stays a request-scoped wrapper and
+// the production path is the one the verification suite exercises.
+export const getHomepage = cache(async () => resolveHomepageSections(await getSiteLayoutForRequest()));

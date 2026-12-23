@@ -107,7 +107,8 @@
     "test:content-query-sorting": "tsx server/scripts/verify-content-query-sorting.ts",
     "test:content-query-policies": "tsx server/scripts/verify-content-query-policies.ts",
     "test:data-fetcher-cms": "tsx server/scripts/verify-data-fetcher-cms.ts",
-    "test:data-fetcher-ui": "tsx server/scripts/verify-data-fetcher-ui.ts"
+    "test:data-fetcher-ui": "tsx server/scripts/verify-data-fetcher-ui.ts",
+    "test:layout-cache": "tsx server/scripts/verify-layout-cache.ts"
   },
   "dependencies": {
     "@ffprobe-installer/ffprobe": "^2.1.2",

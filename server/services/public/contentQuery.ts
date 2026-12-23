@@ -35,20 +35,9 @@ import {
   _publishedArticleWhere as publishedArticleWhere, type ArticleSummary,
 } from './content';
 import type { ArticleSource, AutoSource, SourceExclusions, SourceFilters, SourceSort } from '../../../src/lib/siteExperience/types';
-
-/**
- * A stable string for a source value, independent of property order.
- * Object keys are sorted recursively, so two sources that mean the same thing
- * always produce the same key even after the shape gains fields.
- */
-function canonical(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
-}
+// The deterministic serializer behind every key here. It lives on its own so
+// the layout cache uses exactly the same rules; this module stays cache-agnostic.
+import { canonicalJson as canonical } from './canonical';
 
 /** Canonical identity of an automatic source. Equal sources always share a key. */
 export const sourceKey = (auto: AutoSource): string => canonical(auto);

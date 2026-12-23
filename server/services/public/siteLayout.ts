@@ -20,6 +20,8 @@ import {
   publicArticles, queryOf, queryKey, sourceBudgets, createDedupeScope, resolveSelection, loadQueries,
   type SelectionDiagnostics,
 } from './contentQuery';
+import { cached } from '../../publicCache';
+import { cachedLayout, layoutIdentity } from './layoutCache';
 import { editionPath } from '../../../src/lib/paths';
 import { effectiveDocuments } from '../../siteExperience';
 import { toMediaAsset, type MediaAsset } from '../../../src/lib/media';
@@ -178,4 +180,41 @@ export async function getHomepageSections(
     }
   }
   return out;
+}
+
+// ── Caching (SS-DEV-02G, Batch 5) ─────────────────────────────────────────
+//
+// The resolver above is cache-agnostic: it reads a document and returns
+// sections. Caching belongs here, at the consumer, and uses the existing
+// public cache — the same write invalidation, TTL, entry bound and
+// write-in-flight bypass as every other public loader. No second layer.
+
+/** The published site-wide layout, shared by every public request. */
+export const cachedSiteLayout = cached('siteLayout', () => getSiteLayout({ preview: false }));
+
+/**
+ * Resolved homepage sections, cached under the identity of the configuration
+ * they were built from rather than under one fixed name.
+ *
+ * The identity and the resolution are derived from the SAME layout, so the
+ * entry a request reads is always the one its own configuration describes —
+ * including when the published document has changed in another process, which
+ * cannot invalidate this one's cache.
+ */
+const cachedHomepageSections = cachedLayout(
+  'homepageSections',
+  (layout: SiteLayout) => layoutIdentity('homepage', layout.docs.homepage),
+  (layout: SiteLayout) => getHomepageSections(layout.docs, layout),
+);
+
+/**
+ * The homepage sections for one request.
+ *
+ * A staff draft preview resolves live and neither reads nor fills the shared
+ * public cache, so an unpublished draft can never be served to a visitor.
+ * Everyone else shares one entry per published configuration.
+ */
+export async function resolveHomepageSections(layout: SiteLayout): Promise<ResolvedSection[]> {
+  if (layout.preview) return getHomepageSections(layout.docs, layout);
+  return cachedHomepageSections(layout);
 }
