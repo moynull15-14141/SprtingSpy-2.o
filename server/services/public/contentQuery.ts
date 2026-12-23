@@ -265,7 +265,7 @@ export function sourceBudgets(demands: { key: string; count: number; offset?: nu
   return budgets;
 }
 
-/** Articles already placed on this page. Page-wide, as today. */
+/** Articles already placed on this page, under the `page` and `section` policies. */
 export interface DedupeScope { readonly ids: Set<string> }
 export const createDedupeScope = (): DedupeScope => ({ ids: new Set<string>() });
 
@@ -278,52 +278,149 @@ export interface SelectionInput {
   /** Candidates for this section's automatic query, already in order. */
   automatic: ArticleSummary[];
   scope: DedupeScope;
+  /**
+   * Under `manualFiltering: 'strict'`, the ids among this section's picks that
+   * satisfy its sources and filters. Omitted for independent filtering.
+   */
+  strictAllowed?: ReadonlySet<string>;
+}
+
+/**
+ * Why a section produced nothing, or was dropped. `hidden` means the fallback
+ * policy suppressed it; `empty` means it resolved to no articles.
+ */
+export type SectionOutcome =
+  | { state: 'rendered' }
+  | { state: 'hidden'; reason: 'underfilled' }
+  | { state: 'empty'; reason: 'no-articles' };
+
+/**
+ * Structured resolution metadata for the CMS preview (Batch 4). Counts only —
+ * no article fields — so nothing private can leak through a public payload.
+ */
+export interface SelectionDiagnostics {
+  requestedCount: number;
+  /** Picks that survived every rule and were used. */
+  selectedManual: number;
+  /** Picks that are not public (unpublished, hidden sport or event, deleted). */
+  unavailable: number;
+  /** Picks removed by an explicit exclusion. */
+  excluded: number;
+  /** Picks removed by strict filtering. */
+  filterRejected: number;
+  /** Picks removed because another section already showed them. */
+  deduplicated: number;
+  /** Articles the automatic query contributed by design (auto and mixed modes). */
+  automaticFill: number;
+  /** Articles that stood in for unavailable picks (replacement, not intentional fill). */
+  replacementBackfill: number;
+  finalCount: number;
+  outcome: SectionOutcome;
 }
 
 export interface Selection {
   articles: ArticleSummary[];
-  /** Manual slots filled from the automatic source because the chosen article was not public. */
+  /** Manual slots filled from the automatic source because the chosen article was not usable. */
   backfilled: number;
+  /** True when the section must not render at all (fallback: hide_section). */
+  hidden: boolean;
+  diagnostics: SelectionDiagnostics;
 }
 
 /**
- * One section's articles. Resolution order matters: sections resolve top to
- * bottom and claim their articles, so a later automatic section does not
- * repeat one already shown.
+ * One section's articles, under its content policies.
+ *
+ * Order of operations, fixed:
+ *   1. Manual picks are read in `articleIds` order. A pick is dropped when it
+ *      is not public, is excluded, fails strict filtering, or — under the
+ *      `page` policy — was already shown. Each reason is counted separately.
+ *   2. The automatic window is taken: the query's ordered result, offset
+ *      applied, then deduplication per policy, then the picks themselves.
+ *   3. `mixed` and `auto` fill up to `count` by design (intentional fill).
+ *      `manual` fills only to stand in for dropped picks (replacement), and
+ *      only when the fallback policy says to.
+ *   4. The result is capped at `count` and, under `page` or `section`,
+ *      contributed to the page-wide seen set.
+ *
+ * Sections resolve top to bottom, so "already shown" means shown higher up.
  */
-export function resolveSelection({ source, count, manual, automatic, scope }: SelectionInput): Selection {
-  // Exclusions are absolute: they override the automatic query AND an
-  // editor's manual picks. Filters do NOT apply to manual picks (see
-  // SourceFilters) — that is the behaviour that existed before Batch 1.
-  const picked = source.mode === 'auto'
-    ? []
-    : source.articleIds
-        .map((id) => manual.get(id))
-        .filter((a): a is ArticleSummary => !!a && !scope.ids.has(a.id) && !isExcluded(a, source.exclude));
+export function resolveSelection({ source, count, manual, automatic, scope, strictAllowed }: SelectionInput): Selection {
+  const policy = source.dedupe ?? 'page';
+  const fallback = source.fallback ?? 'backfill';
+  const reads = policy === 'page';
+  const contributes = policy === 'page' || policy === 'section';
 
+  // ── 1. manual picks, with a reason recorded for every one that is dropped ──
+  let unavailable = 0, excluded = 0, filterRejected = 0, deduplicated = 0;
+  const picked: ArticleSummary[] = [];
+  if (source.mode !== 'auto') {
+    for (const id of source.articleIds) {
+      const article = manual.get(id);
+      // Public eligibility and explicit exclusions are mandatory in every mode.
+      if (!article) { unavailable++; continue; }
+      if (isExcluded(article, source.exclude)) { excluded++; continue; }
+      if (strictAllowed && !strictAllowed.has(id)) { filterRejected++; continue; }
+      if (reads && scope.ids.has(article.id)) { deduplicated++; continue; }
+      if (picked.some((a) => a.id === article.id)) { deduplicated++; continue; }
+      picked.push(article);
+    }
+  }
+  const dropped = unavailable + excluded + filterRejected + deduplicated;
+
+  // ── 2. the automatic window ──
   // The offset is a window into this query's own ordered result, taken BEFORE
   // deduplication: "skip the first N articles this query returns". An earlier
   // section that already showed some of them is handled by deduplication, not
   // by skipping again, so the two never compound into a double skip.
   const pool = source.offset ? automatic.slice(source.offset) : automatic;
 
+  // ── 3. fill ──
   let fill: ArticleSummary[] = [];
-  if (source.mode !== 'manual' && picked.length < count) {
-    fill = available(pool, scope, picked, count - picked.length);
-  } else if (source.mode === 'manual' && picked.length < source.articleIds.length) {
-    // Legacy behaviour, preserved until the explicit-policy batch: a manual
-    // slot whose article went away falls back to the automatic source.
-    fill = available(pool, scope, picked, Math.max(0, Math.min(count, source.articleIds.length) - picked.length));
+  let replacement = 0;
+  if (source.mode !== 'manual') {
+    // Intentional fill: auto and mixed are meant to reach `count` from the
+    // query. This is not replacement and the fallback policy never blocks it.
+    if (picked.length < count) fill = available(pool, scope, picked, count - picked.length, reads);
+  } else if (dropped > 0 && fallback === 'backfill') {
+    // Replacement only: stand in for picks that could not be used, never more
+    // than the editor asked for.
+    const want = Math.max(0, Math.min(count, source.articleIds.length) - picked.length);
+    fill = available(pool, scope, picked, want, reads);
+    replacement = fill.length;
   }
 
+  // ── 4. cap, outcome, contribution ──
   const articles = [...picked, ...fill].slice(0, count);
-  articles.forEach((a) => scope.ids.add(a.id));
-  return { articles, backfilled: Math.min(fill.length, Math.max(0, articles.length - picked.length)) };
+  const requested = source.mode === 'manual' ? Math.min(count, source.articleIds.length) : count;
+  const underfilled = articles.length < requested;
+  const hidden = fallback === 'hide_section' && underfilled;
+  if (!hidden && contributes) articles.forEach((a) => scope.ids.add(a.id));
+
+  const outcome: SectionOutcome = hidden
+    ? { state: 'hidden', reason: 'underfilled' }
+    : articles.length === 0 ? { state: 'empty', reason: 'no-articles' } : { state: 'rendered' };
+
+  return {
+    articles: hidden ? [] : articles,
+    backfilled: replacement,
+    hidden,
+    diagnostics: {
+      requestedCount: requested,
+      selectedManual: picked.length,
+      unavailable, excluded, filterRejected, deduplicated,
+      automaticFill: source.mode === 'manual' ? 0 : Math.min(fill.length, articles.length - picked.length),
+      replacementBackfill: source.mode === 'manual' ? Math.min(replacement, Math.max(0, articles.length - picked.length)) : 0,
+      finalCount: hidden ? 0 : articles.length,
+      outcome,
+    },
+  };
 }
 
-function available(automatic: ArticleSummary[], scope: DedupeScope, picked: ArticleSummary[], need: number): ArticleSummary[] {
+function available(automatic: ArticleSummary[], scope: DedupeScope, picked: ArticleSummary[], need: number, reads: boolean): ArticleSummary[] {
   if (need <= 0) return [];
-  const taken = new Set([...scope.ids, ...picked.map((a) => a.id)]);
+  // A manual pick is never also used as automatic fill, under any policy, so a
+  // section can never show the same article twice.
+  const taken = new Set([...(reads ? scope.ids : []), ...picked.map((a) => a.id)]);
   return automatic.filter((a) => !taken.has(a.id)).slice(0, need);
 }
 
@@ -350,16 +447,21 @@ export async function loadQueries(
   queries: ResolvedQuery[],
   budgets: Map<string, number>,
   totalsWanted: Set<string> = new Set(),
+  /** Per query key, the manual picks of its sections that use strict filtering. */
+  strictManual: Map<string, string[]> = new Map(),
   now = new Date(),
-): Promise<{ candidates: Map<string, ArticleSummary[]>; totals: Map<string, number> }> {
-  if (!queries.length) return { candidates: new Map(), totals: new Map() };
+): Promise<{ candidates: Map<string, ArticleSummary[]>; totals: Map<string, number>; strictAllowed: Map<string, Set<string>> }> {
+  if (!queries.length) return { candidates: new Map(), totals: new Map(), strictAllowed: new Map() };
   const prisma = await db();
   const { whereForQuery } = await prepareQueries(queries, now);
   const publicWhere = await publishedArticleWhere();
   const scopeOf = (q: ResolvedQuery): Prisma.ArticleWhereInput => ({ AND: [publicWhere, whereForQuery(q)] });
   const counted = queries.filter((q) => totalsWanted.has(queryKey(q)));
+  // Strict filtering asks one bounded question per query: which of these picks
+  // are inside the section's own scope? Only queries that need it are asked.
+  const strict = queries.filter((q) => (strictManual.get(queryKey(q)) ?? []).length > 0);
 
-  const [rows, counts] = await Promise.all([
+  const [rows, counts, allowedRows] = await Promise.all([
     Promise.all(queries.map((q) => prisma.article.findMany({
       where: scopeOf(q),
       select: summarySelect,
@@ -367,6 +469,10 @@ export async function loadQueries(
       take: budgets.get(queryKey(q)) ?? 1,
     }))),
     Promise.all(counted.map((q) => prisma.article.count({ where: scopeOf(q) }))),
+    Promise.all(strict.map((q) => prisma.article.findMany({
+      where: { AND: [scopeOf(q), { id: { in: [...new Set(strictManual.get(queryKey(q)) ?? [])] } }] },
+      select: { id: true },
+    }))),
   ]);
 
   // One summarize pass for every query, rather than repeating the joins.
@@ -374,5 +480,7 @@ export async function loadQueries(
   const candidates = new Map(queries.map((q, i) => [queryKey(q), rows[i].map((a) => summaries.get(a.id)!)]));
   const totals = new Map(queries.map((q) => [queryKey(q), 0]));
   counted.forEach((q, i) => totals.set(queryKey(q), counts[i]));
-  return { candidates, totals };
+  const strictAllowed = new Map<string, Set<string>>();
+  strict.forEach((q, i) => strictAllowed.set(queryKey(q), new Set(allowedRows[i].map((r) => r.id))));
+  return { candidates, totals, strictAllowed };
 }

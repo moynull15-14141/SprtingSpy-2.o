@@ -71,6 +71,56 @@ export interface SourceExclusions {
 export const SOURCE_SORTS = ['newest', 'oldest', 'recently_updated', 'title_az', 'manual'] as const;
 export type SourceSort = (typeof SOURCE_SORTS)[number];
 
+/**
+ * Content policies (SS-DEV-02E, Batch 3). Every policy is optional and its
+ * default is the behaviour that existed before this batch, so no stored
+ * configuration changes meaning.
+ */
+
+/**
+ * How a section interacts with the page-wide set of articles already shown.
+ * Each policy states what it READS from that set and what it CONTRIBUTES.
+ *
+ *   page    reads and contributes  — the default, unchanged behaviour
+ *   section does not read, but contributes: "I may repeat what came before,
+ *           but later sections should not repeat me"
+ *   none    neither reads nor contributes: invisible to the rest of the page
+ *
+ * Within one section an article never appears twice under any policy: the
+ * query returns each article once however many of its sources match, and a
+ * manual pick is never also used as automatic fill.
+ */
+export const DEDUPE_POLICIES = ['page', 'section', 'none'] as const;
+export type DedupePolicy = (typeof DEDUPE_POLICIES)[number];
+
+/**
+ * What happens when a manual pick is not available (unpublished, hidden,
+ * excluded, or rejected by strict filtering). This governs REPLACEMENT only.
+ * The automatic filling that `mixed` mode performs by design is intentional,
+ * not replacement, and is never suppressed by this policy.
+ *
+ *   backfill     replace it from the automatic query — the default, unchanged
+ *   leave_gap    keep the picks that are available, replace nothing
+ *   hide_section drop the section when it ends up below its requested count
+ */
+export const FALLBACK_POLICIES = ['backfill', 'leave_gap', 'hide_section'] as const;
+export type FallbackPolicy = (typeof FALLBACK_POLICIES)[number];
+
+/** What a section with no articles does. `hide` is the default and the previous behaviour. */
+export type EmptyStatePolicy = { kind: 'hide' } | { kind: 'message'; text: string };
+
+/**
+ * Whether the automatic source and filters also apply to manual picks.
+ *
+ *   independent the default: filters narrow the automatic query only, so an
+ *               editor's explicit pick is never dropped for failing them
+ *   strict      a pick must also satisfy the section's sources and filters
+ *
+ * Exclusions and public eligibility apply in BOTH modes, always.
+ */
+export const MANUAL_FILTERING = ['independent', 'strict'] as const;
+export type ManualFiltering = (typeof MANUAL_FILTERING)[number];
+
 export interface ArticleSource {
   /** manual = only the chosen articles; auto = the query; mixed = chosen first, then the query fills the rest. */
   mode: 'auto' | 'manual' | 'mixed';
@@ -93,6 +143,14 @@ export interface ArticleSource {
    * section's `count` stays the only content limit.
    */
   offset?: number;
+  /** Interaction with the page-wide seen set. Absent means `page`. */
+  dedupe?: DedupePolicy;
+  /** Replacement of unavailable manual picks. Absent means `backfill`. */
+  fallback?: FallbackPolicy;
+  /** What an empty section does. Absent means hide. */
+  emptyState?: EmptyStatePolicy;
+  /** Whether filters apply to manual picks. Absent means `independent`. */
+  manualFiltering?: ManualFiltering;
 }
 
 interface SectionBase { id: string; enabled: boolean }

@@ -44,6 +44,21 @@ function SectionHeader({ id, eyebrow, title, link }: { id: string; eyebrow: stri
 }
 
 function Section({ section, firstHeading, atTop }: { section: ResolvedSection; firstHeading: boolean; atTop: boolean }) {
+  // SS-DEV-02E: an article section reaches the renderer with no articles only
+  // when its empty state is set to show a message; otherwise the resolver drops
+  // it. Without this the lead-grid layouts would render an undefined article.
+  if ((section.type === 'featured' || section.type === 'articles') && !section.articles.length) {
+    if (!section.emptyMessage) return null;
+    const heading = section.type === 'featured'
+      ? (section.section as Extract<HomeSection, { type: 'featured' }>).label
+      : (section.section as Extract<HomeSection, { type: 'articles' }>).title;
+    return (
+      <section data-section={section.id} aria-label={heading || 'Stories'}>
+        {heading && <p className={`${eyebrowClass} mb-3`}>{heading}</p>}
+        <p className="text-sm text-stone-600 dark:text-stone-400">{section.emptyMessage}</p>
+      </section>
+    );
+  }
   switch (section.type) {
     case 'adSlot':
       return <AdSlot id={section.slot} />;

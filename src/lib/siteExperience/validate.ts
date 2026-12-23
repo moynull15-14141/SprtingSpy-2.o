@@ -6,7 +6,7 @@
  */
 
 import {
-  BLOCK_PLACEMENTS, SOCIAL_PLATFORMS, INTRO_STYLES, type IntroAppearance, type AnnouncementsConfig, type ArticleSource, type AutoSource, type BlocksConfig, type CtaLink, type SourceExclusions, type SourceFilters, SOURCE_SORTS,
+  BLOCK_PLACEMENTS, SOCIAL_PLATFORMS, INTRO_STYLES, type IntroAppearance, type AnnouncementsConfig, type ArticleSource, type AutoSource, type BlocksConfig, type CtaLink, type SourceExclusions, type SourceFilters, SOURCE_SORTS, DEDUPE_POLICIES, FALLBACK_POLICIES, MANUAL_FILTERING, type EmptyStatePolicy,
   type FooterConfig, type HomeSection, type HomepageConfig, type NavigationConfig, type SiteArea, type SiteExperienceDocs,
 } from './types';
 import { validateSafeUrl } from '../../../server/validation';
@@ -167,8 +167,15 @@ function exclusions(v: unknown, path: string): SourceExclusions {
   return x;
 }
 
+function emptyState(v: unknown, path: string): EmptyStatePolicy {
+  const kind = oneOf((v as Obj | null)?.kind, `${path}.kind`, ['hide', 'message'] as const);
+  if (kind === 'hide') { obj(v, path, ['kind']); return { kind }; }
+  const o = obj(v, path, ['kind', 'text']);
+  return { kind, text: text(o.text, `${path}.text`, 160, true) };
+}
+
 function source(v: unknown, path: string): ArticleSource {
-  const o = objOpt(v, path, ['mode', 'auto', 'articleIds'], ['sources', 'filters', 'exclude', 'sort', 'offset']);
+  const o = objOpt(v, path, ['mode', 'auto', 'articleIds'], ['sources', 'filters', 'exclude', 'sort', 'offset', 'dedupe', 'fallback', 'emptyState', 'manualFiltering']);
   const mode = oneOf(o.mode, `${path}.mode`, ['auto', 'manual', 'mixed'] as const);
   const articleIds = arr(o.articleIds, `${path}.articleIds`, 12).map((x, i) => (typeof x === 'string' && ARTICLE_ID.test(x) ? x : fail(`${path}.articleIds[${i}]`, 'must be an article id')));
   if (new Set(articleIds).size !== articleIds.length) fail(`${path}.articleIds`, 'the same article is selected twice');
@@ -189,6 +196,15 @@ function source(v: unknown, path: string): ArticleSource {
     out.sort = sort;
   }
   if ('offset' in o) out.offset = int(o.offset, `${path}.offset`, 0, 50);
+  if ('dedupe' in o) out.dedupe = oneOf(o.dedupe, `${path}.dedupe`, DEDUPE_POLICIES);
+  if ('fallback' in o) out.fallback = oneOf(o.fallback, `${path}.fallback`, FALLBACK_POLICIES);
+  if ('emptyState' in o) out.emptyState = emptyState(o.emptyState, `${path}.emptyState`);
+  if ('manualFiltering' in o) {
+    const mf = oneOf(o.manualFiltering, `${path}.manualFiltering`, MANUAL_FILTERING);
+    // Strict filtering judges manual picks; without any it has nothing to judge.
+    if (mf === 'strict' && mode === 'auto') fail(`${path}.manualFiltering`, 'strict filtering needs chosen articles: use the manual or mixed mode');
+    out.manualFiltering = mf;
+  }
   return out;
 }
 

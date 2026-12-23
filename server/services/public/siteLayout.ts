@@ -18,6 +18,7 @@ import {
 // live there, so another layout reuses it instead of growing a second fetcher.
 import {
   publicArticles, queryOf, queryKey, sourceBudgets, createDedupeScope, resolveSelection, loadQueries,
+  type SelectionDiagnostics,
 } from './contentQuery';
 import { editionPath } from '../../../src/lib/paths';
 import { effectiveDocuments } from '../../siteExperience';
@@ -54,7 +55,7 @@ export const blocksFor = (layout: SiteLayout, placement: BlockPlacement) => layo
 
 export type ResolvedSection =
   | { id: string; type: 'intro'; section: Extract<HomeSection, { type: 'intro' }>; image: MediaAsset | null }
-  | { id: string; type: 'featured' | 'articles'; section: Extract<HomeSection, { type: 'featured' | 'articles' }>; articles: ArticleSummary[]; total: number }
+  | { id: string; type: 'featured' | 'articles'; section: Extract<HomeSection, { type: 'featured' | 'articles' }>; articles: ArticleSummary[]; total: number; emptyMessage?: string }
   | { id: string; type: 'featuredEvents'; section: Extract<HomeSection, { type: 'featuredEvents' }>; events: EventSummary[] }
   | { id: string; type: 'sportsGrid'; section: Extract<HomeSection, { type: 'sportsGrid' }>; sports: (ReturnType<typeof toSport> & { articleCount: number; eventCount: number })[] }
   | { id: string; type: 'upcomingEditions'; section: Extract<HomeSection, { type: 'upcomingEditions' }>; editions: (ReturnType<typeof toEdition> & { sportName: string; url: string })[] }
@@ -62,7 +63,16 @@ export type ResolvedSection =
   | { id: string; type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE' };
 
 /** Resolves the homepage sections, in order, skipping disabled and empty ones. */
-export async function getHomepageSections(docs: SiteExperienceDocs, layout: SiteLayout): Promise<ResolvedSection[]> {
+export async function getHomepageSections(
+  docs: SiteExperienceDocs,
+  layout: SiteLayout,
+  /**
+   * Optional sink for per-section resolution metadata (Batch 4 CMS preview).
+   * Deliberately NOT part of the returned sections: diagnostics never travel
+   * in the public page payload.
+   */
+  diagnostics?: Map<string, SelectionDiagnostics>,
+): Promise<ResolvedSection[]> {
   const prisma = await db();
   const sections = docs.homepage.sections.filter((s) => s.enabled);
   const has = (t: HomeSection['type']) => sections.some((s) => s.type === t);
@@ -83,14 +93,21 @@ export async function getHomepageSections(docs: SiteExperienceDocs, layout: Site
   // after the query.
   const budgets = sourceBudgets(articleSections.map((s) => ({ key: queryKey(sectionQueries.get(s.id)!), count: s.count, offset: s.source.offset })), 0);
   const totalsWanted = new Set(articleSections.filter((s) => s.type === 'articles' && s.moreLink).map((s) => queryKey(sectionQueries.get(s.id)!)));
+  // Sections using strict manual filtering, grouped by the query that judges them.
+  const strictManual = new Map<string, string[]>();
+  for (const sec of articleSections) {
+    if (sec.source.manualFiltering !== 'strict' || sec.source.mode === 'auto') continue;
+    const k = queryKey(sectionQueries.get(sec.id)!);
+    strictManual.set(k, [...(strictManual.get(k) ?? []), ...sec.source.articleIds]);
+  }
   const [manual, featuredEventRows, sportRows, upcomingRows, articleSources] = await Promise.all([
     publicArticles(manualIds),
     has('featuredEvents') ? prisma.sportEvent.findMany({ where: visibleEventWhere({ featured: true }) }) : Promise.resolve([]),
     has('sportsGrid') || has('upcomingEditions') ? prisma.sport.findMany({ where: { isVisible: true }, orderBy: { order: 'asc' }, include: { iconMedia: { select: { url: true, variants: true } } } }) : Promise.resolve([]),
     has('upcomingEditions') ? prisma.eventEdition.findMany({ where: { AND: [{ event: visibleEventWhere() }, editionTimingWhere('upcoming')] }, orderBy: editionTimingOrder('upcoming'), take: 12 }) : Promise.resolve([]),
-    loadQueries(queries, budgets, totalsWanted),
+    loadQueries(queries, budgets, totalsWanted, strictManual),
   ]);
-  const { candidates: automatic, totals } = articleSources;
+  const { candidates: automatic, totals, strictAllowed } = articleSources;
   const [featuredEvents, counts] = await Promise.all([
     summarizeEvents(featuredEventRows),
     has('sportsGrid')
@@ -103,8 +120,17 @@ export async function getHomepageSections(docs: SiteExperienceDocs, layout: Site
 
   // Article sections resolve top to bottom so later automatic sections skip what is already shown.
   const scope = createDedupeScope();
-  const resolveArticles = (sectionId: string, source: ArticleSource, count: number) =>
-    resolveSelection({ source, count, manual, automatic: automatic.get(queryKey(sectionQueries.get(sectionId)!)) ?? [], scope }).articles;
+  const resolveArticles = (sectionId: string, source: ArticleSource, count: number) => {
+    const key = queryKey(sectionQueries.get(sectionId)!);
+    const selection = resolveSelection({
+      source, count, manual,
+      automatic: automatic.get(key) ?? [],
+      scope,
+      ...(source.manualFiltering === 'strict' ? { strictAllowed: strictAllowed.get(key) ?? new Set<string>() } : {}),
+    });
+    diagnostics?.set(sectionId, selection.diagnostics);
+    return selection;
+  };
 
   const sportName = new Map(sportRows.map((s) => [s.slug, s.name]));
   const out: ResolvedSection[] = [];
@@ -124,8 +150,16 @@ export async function getHomepageSections(docs: SiteExperienceDocs, layout: Site
       }
       case 'adSlot': out.push({ id: s.id, type: s.type, slot: s.slot }); break;
       case 'featured': case 'articles': {
-        const articles = resolveArticles(s.id, s.source, s.count);
-        if (articles.length) out.push({ id: s.id, type: s.type, section: s, articles, total: s.type === 'articles' && s.moreLink ? totals.get(queryKey(sectionQueries.get(s.id)!)) ?? 0 : 0 });
+        const { articles, hidden } = resolveArticles(s.id, s.source, s.count);
+        // Precedence: a disabled section never reaches here; `hide_section`
+        // then outranks the empty state, so a suppressed section shows no
+        // message; otherwise an empty section renders a message if one is set,
+        // and is dropped if not — the behaviour that existed before Batch 3.
+        if (hidden) break;
+        const total = s.type === 'articles' && s.moreLink ? totals.get(queryKey(sectionQueries.get(s.id)!)) ?? 0 : 0;
+        if (articles.length) { out.push({ id: s.id, type: s.type, section: s, articles, total }); break; }
+        const empty = s.source.emptyState;
+        if (empty?.kind === 'message') out.push({ id: s.id, type: s.type, section: s, articles: [], total, emptyMessage: empty.text });
         break;
       }
       case 'featuredEvents': { const events = featuredEvents.slice(0, s.count); if (events.length) out.push({ id: s.id, type: s.type, section: s, events }); break; }
