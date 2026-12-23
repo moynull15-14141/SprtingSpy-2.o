@@ -77,10 +77,11 @@ export async function getHomepageSections(docs: SiteExperienceDocs, layout: Site
   const sectionQueries = new Map(articleSections.map((s) => [s.id, queryOf(s.source)]));
   const queries = [...new Map(articleSections.map((s) => [queryKey(sectionQueries.get(s.id)!), sectionQueries.get(s.id)!])).values()];
   // Each query's row budget covers only the sections that can take candidates
-  // from it (those at or before its last consumer), instead of every section on
-  // the page. `headroom` is where future offsets reserve spare rows so a later
-  // section cannot be starved; exclusions are applied in SQL, so they need none.
-  const budgets = sourceBudgets(articleSections.map((s) => ({ key: queryKey(sectionQueries.get(s.id)!), count: s.count })), 0);
+  // from it (those at or before its last consumer), plus the deepest offset any
+  // of them uses, instead of every section on the page. `headroom` stays 0:
+  // filters and exclusions are applied in SQL, so no candidate is discarded
+  // after the query.
+  const budgets = sourceBudgets(articleSections.map((s) => ({ key: queryKey(sectionQueries.get(s.id)!), count: s.count, offset: s.source.offset })), 0);
   const totalsWanted = new Set(articleSections.filter((s) => s.type === 'articles' && s.moreLink).map((s) => queryKey(sectionQueries.get(s.id)!)));
   const [manual, featuredEventRows, sportRows, upcomingRows, articleSources] = await Promise.all([
     publicArticles(manualIds),

@@ -34,7 +34,7 @@ import {
   _db as db, _summarize as summarize, _summarySelect as summarySelect,
   _publishedArticleWhere as publishedArticleWhere, type ArticleSummary,
 } from './content';
-import type { ArticleSource, AutoSource, SourceExclusions, SourceFilters } from '../../../src/lib/siteExperience/types';
+import type { ArticleSource, AutoSource, SourceExclusions, SourceFilters, SourceSort } from '../../../src/lib/siteExperience/types';
 
 /**
  * A stable string for a source value, independent of property order.
@@ -68,6 +68,8 @@ export interface ResolvedQuery {
   sources: AutoSource[];
   filters?: SourceFilters;
   exclude?: SourceExclusions;
+  /** Ordering. Absent means `newest`. Part of the query: it changes the result order. */
+  sort?: SourceSort;
 }
 
 /** The effective query of a stored configuration. Absent fields keep legacy behaviour. */
@@ -75,7 +77,26 @@ export const queryOf = (source: ArticleSource): ResolvedQuery => ({
   sources: source.sources?.length ? source.sources : [source.auto],
   ...(source.filters ? { filters: source.filters } : {}),
   ...(source.exclude ? { exclude: source.exclude } : {}),
+  // Only a sort that changes the AUTOMATIC ordering belongs to the query.
+  // `newest` is the default, and `manual` orders the editor's own picks while
+  // its backfill stays newest-first, so neither splits the query.
+  ...(source.sort && source.sort !== 'newest' && source.sort !== 'manual' ? { sort: source.sort } : {}),
 });
+
+/**
+ * How the automatic query is ordered. Every mode ends with `id: 'asc'` so two
+ * articles with the same sort value keep a stable, repeatable order.
+ * `manual` orders the editor's own picks, so its automatic backfill uses the
+ * default newest-first ordering.
+ */
+export function orderFor(sort: SourceSort | undefined): Prisma.ArticleOrderByWithRelationInput[] {
+  switch (sort) {
+    case 'oldest': return [{ publishedAt: 'asc' }, { id: 'asc' }];
+    case 'recently_updated': return [{ updatedAt: 'desc' }, { id: 'asc' }];
+    case 'title_az': return [{ title: 'asc' }, { id: 'asc' }];
+    case 'newest': case 'manual': case undefined: default: return [{ publishedAt: 'desc' }, { id: 'asc' }];
+  }
+}
 
 /**
  * Canonical identity of a whole query: every field that changes which
@@ -84,7 +105,7 @@ export const queryOf = (source: ArticleSource): ResolvedQuery => ({
  * of their sources share one query and one batch.
  */
 export const queryKey = (q: ResolvedQuery): string =>
-  canonical({ sources: q.sources.map(sourceKey).sort(), filters: q.filters, exclude: q.exclude });
+  canonical({ sources: q.sources.map(sourceKey).sort(), filters: q.filters, exclude: q.exclude, sort: q.sort });
 
 /** Every "<sport>/<group>" a query needs scoped, from its sources and its group filter. */
 const groupRefsOf = (q: ResolvedQuery): { sportSlug: string; disciplineSlug: string }[] => [
@@ -218,24 +239,28 @@ export async function prepareSources(sources: AutoSource[]) {
 
 
 /**
- * How many rows one source must fetch.
+ * How many rows one query must fetch.
  *
- * Only sections that resolve BEFORE the last consumer of a source can take
+ * Only sections that resolve BEFORE the last consumer of a query can take
  * candidates away from it, so the budget is the running total of every
  * section's count up to and including that last consumer — never the sum of
- * every section on the page. `headroom` reserves extra rows for rules that
- * discard candidates after the query (offsets, exclusion lists), so a later
- * section can still be filled; it is 0 until those exist.
+ * every section on the page.
  *
- * @param demands section counts in resolution order, with each section's source key
+ * An offset is a window into that same result, so the deepest offset any
+ * consumer uses is added on top: a section with offset 20 and count 4 needs
+ * row 24 to exist. `headroom` reserves further rows for rules that discard
+ * candidates after the query; exclusions are applied in SQL, so it is 0.
+ *
+ * @param demands section counts and offsets in resolution order, with each section's query key
  */
-export function sourceBudgets(demands: { key: string; count: number }[], headroom = 0): Map<string, number> {
+export function sourceBudgets(demands: { key: string; count: number; offset?: number }[], headroom = 0): Map<string, number> {
   const lastIndex = new Map<string, number>();
   demands.forEach((d, i) => lastIndex.set(d.key, i));
   const budgets = new Map<string, number>();
   for (const [key, last] of lastIndex) {
     const prefix = demands.slice(0, last + 1).reduce((n, d) => n + d.count, 0);
-    budgets.set(key, Math.max(1, prefix + headroom));
+    const deepest = Math.max(0, ...demands.filter((d) => d.key === key).map((d) => d.offset ?? 0));
+    budgets.set(key, Math.max(1, prefix + deepest + headroom));
   }
   return budgets;
 }
@@ -250,7 +275,7 @@ export interface SelectionInput {
   count: number;
   /** Manually chosen articles that are still public, by id. */
   manual: Map<string, ArticleSummary>;
-  /** Candidates for this section's automatic source, already in order. */
+  /** Candidates for this section's automatic query, already in order. */
   automatic: ArticleSummary[];
   scope: DedupeScope;
 }
@@ -276,13 +301,19 @@ export function resolveSelection({ source, count, manual, automatic, scope }: Se
         .map((id) => manual.get(id))
         .filter((a): a is ArticleSummary => !!a && !scope.ids.has(a.id) && !isExcluded(a, source.exclude));
 
+  // The offset is a window into this query's own ordered result, taken BEFORE
+  // deduplication: "skip the first N articles this query returns". An earlier
+  // section that already showed some of them is handled by deduplication, not
+  // by skipping again, so the two never compound into a double skip.
+  const pool = source.offset ? automatic.slice(source.offset) : automatic;
+
   let fill: ArticleSummary[] = [];
   if (source.mode !== 'manual' && picked.length < count) {
-    fill = available(automatic, scope, picked, count - picked.length);
+    fill = available(pool, scope, picked, count - picked.length);
   } else if (source.mode === 'manual' && picked.length < source.articleIds.length) {
     // Legacy behaviour, preserved until the explicit-policy batch: a manual
     // slot whose article went away falls back to the automatic source.
-    fill = available(automatic, scope, picked, Math.max(0, Math.min(count, source.articleIds.length) - picked.length));
+    fill = available(pool, scope, picked, Math.max(0, Math.min(count, source.articleIds.length) - picked.length));
   }
 
   const articles = [...picked, ...fill].slice(0, count);
@@ -309,8 +340,11 @@ export async function publicArticles(ids: string[]): Promise<Map<string, Article
  * query then runs its own budgeted candidate query, and totals are counted
  * only for the queries a "more" link asks about.
  *
- * Ordering is deterministic (newest first, id as tie-break) so deduplication,
- * and future offsets, stay stable between requests.
+ * Ordering follows the query's sort, always with id as a tie-break, so
+ * deduplication and offsets stay stable between requests. An offset is NOT
+ * part of the query key: it does not change the result set, only the window
+ * into it, so sections that differ only by offset still share one query and
+ * slice it themselves.
  */
 export async function loadQueries(
   queries: ResolvedQuery[],
@@ -329,7 +363,7 @@ export async function loadQueries(
     Promise.all(queries.map((q) => prisma.article.findMany({
       where: scopeOf(q),
       select: summarySelect,
-      orderBy: [{ publishedAt: 'desc' }, { id: 'asc' }],
+      orderBy: orderFor(q.sort),
       take: budgets.get(queryKey(q)) ?? 1,
     }))),
     Promise.all(counted.map((q) => prisma.article.count({ where: scopeOf(q) }))),

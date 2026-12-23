@@ -6,7 +6,7 @@
  */
 
 import {
-  BLOCK_PLACEMENTS, SOCIAL_PLATFORMS, INTRO_STYLES, type IntroAppearance, type AnnouncementsConfig, type ArticleSource, type AutoSource, type BlocksConfig, type CtaLink, type SourceExclusions, type SourceFilters,
+  BLOCK_PLACEMENTS, SOCIAL_PLATFORMS, INTRO_STYLES, type IntroAppearance, type AnnouncementsConfig, type ArticleSource, type AutoSource, type BlocksConfig, type CtaLink, type SourceExclusions, type SourceFilters, SOURCE_SORTS,
   type FooterConfig, type HomeSection, type HomepageConfig, type NavigationConfig, type SiteArea, type SiteExperienceDocs,
 } from './types';
 import { validateSafeUrl } from '../../../server/validation';
@@ -168,7 +168,7 @@ function exclusions(v: unknown, path: string): SourceExclusions {
 }
 
 function source(v: unknown, path: string): ArticleSource {
-  const o = objOpt(v, path, ['mode', 'auto', 'articleIds'], ['sources', 'filters', 'exclude']);
+  const o = objOpt(v, path, ['mode', 'auto', 'articleIds'], ['sources', 'filters', 'exclude', 'sort', 'offset']);
   const mode = oneOf(o.mode, `${path}.mode`, ['auto', 'manual', 'mixed'] as const);
   const articleIds = arr(o.articleIds, `${path}.articleIds`, 12).map((x, i) => (typeof x === 'string' && ARTICLE_ID.test(x) ? x : fail(`${path}.articleIds[${i}]`, 'must be an article id')));
   if (new Set(articleIds).size !== articleIds.length) fail(`${path}.articleIds`, 'the same article is selected twice');
@@ -182,6 +182,13 @@ function source(v: unknown, path: string): ArticleSource {
   }
   if ('filters' in o) out.filters = filters(o.filters, `${path}.filters`);
   if ('exclude' in o) out.exclude = exclusions(o.exclude, `${path}.exclude`);
+  if ('sort' in o) {
+    const sort = oneOf(o.sort, `${path}.sort`, SOURCE_SORTS);
+    // "manual" orders the chosen articles; it means nothing without any.
+    if (sort === 'manual' && mode === 'auto') fail(`${path}.sort`, 'manual order needs chosen articles: use the manual or mixed mode');
+    out.sort = sort;
+  }
+  if ('offset' in o) out.offset = int(o.offset, `${path}.offset`, 0, 50);
   return out;
 }
 

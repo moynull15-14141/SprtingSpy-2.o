@@ -61,6 +61,16 @@ export interface SourceExclusions {
   articleTypes?: string[];
 }
 
+/**
+ * Ordering of the automatic query (SS-DEV-02D, Batch 2). Every mode carries a
+ * deterministic tie-break on id, so equal sort values never reorder between
+ * requests. `manual` keeps the editor's `articleIds` order for the chosen
+ * articles and appends automatic backfill newest-first; it adds no second
+ * selection field.
+ */
+export const SOURCE_SORTS = ['newest', 'oldest', 'recently_updated', 'title_az', 'manual'] as const;
+export type SourceSort = (typeof SOURCE_SORTS)[number];
+
 export interface ArticleSource {
   /** manual = only the chosen articles; auto = the query; mixed = chosen first, then the query fills the rest. */
   mode: 'auto' | 'manual' | 'mixed';
@@ -74,6 +84,15 @@ export interface ArticleSource {
   sources?: AutoSource[];
   filters?: SourceFilters;
   exclude?: SourceExclusions;
+  /** Ordering of the automatic query. Absent means `newest`, the long-standing default. */
+  sort?: SourceSort;
+  /**
+   * How many of this query's own results to skip before filling the section,
+   * 0-50. The window is taken from the ordered, filtered, exclusion-applied
+   * result; page-wide deduplication then applies to what remains. The
+   * section's `count` stays the only content limit.
+   */
+  offset?: number;
 }
 
 interface SectionBase { id: string; enabled: boolean }
