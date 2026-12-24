@@ -8,6 +8,7 @@
 import {
   BLOCK_PLACEMENTS, SOCIAL_PLATFORMS, INTRO_STYLES, type IntroAppearance, type AnnouncementsConfig, type ArticleSource, type AutoSource, type BlocksConfig, type CtaLink, type SourceExclusions, type SourceFilters, SOURCE_SORTS, DEDUPE_POLICIES, FALLBACK_POLICIES, MANUAL_FILTERING, type EmptyStatePolicy,
   type FooterConfig, type HomeSection, type HomepageConfig, type NavigationConfig, type SiteArea, type SiteExperienceDocs,
+  type SectionContainer, CONTAINER_WIDTHS, CONTAINER_ALIGNMENTS, CONTAINER_SPACES, CONTAINER_PADDINGS, CONTAINER_BORDERS, CONTAINER_RADII, CONTAINER_SHADOWS, INTRO_CONTAINER_FIELDS, NO_CONTAINER_TYPES,
 } from './types';
 import { validateSafeUrl } from '../../../server/validation';
 
@@ -233,9 +234,44 @@ function introAppearance(v: unknown, path: string): IntroAppearance {
   };
 }
 
+/**
+ * SS-DEV-03B: the shared section container. Every field is optional and only
+ * validated when present, so documents saved before this field existed (and
+ * documents that set one control but not the others) validate unchanged
+ * instead of falling back to the built-in defaults. `allowed` narrows the set
+ * for section types that own some of these decisions elsewhere — an intro
+ * banner takes spacing only, because IntroAppearance owns its width,
+ * alignment, padding and frame.
+ */
+function sectionContainer(v: unknown, path: string, allowed: readonly (keyof SectionContainer)[]): SectionContainer {
+  const o = objOpt(v, path, [], allowed as unknown as string[]);
+  const pick = <K extends keyof SectionContainer>(key: K, values: readonly string[]) =>
+    (Object.hasOwn(o, key) ? { [key]: oneOf(o[key], `${path}.${key}`, values) } : {}) as Partial<SectionContainer>;
+  return {
+    ...pick('width', CONTAINER_WIDTHS),
+    ...pick('align', CONTAINER_ALIGNMENTS),
+    ...pick('spaceAbove', CONTAINER_SPACES),
+    ...pick('spaceBelow', CONTAINER_SPACES),
+    ...pick('padding', CONTAINER_PADDINGS),
+    ...pick('border', CONTAINER_BORDERS),
+    ...pick('radius', CONTAINER_RADII),
+    ...pick('shadow', CONTAINER_SHADOWS),
+  };
+}
+const CONTAINER_FIELDS = ['width', 'align', 'spaceAbove', 'spaceBelow', 'padding', 'border', 'radius', 'shadow'] as const;
+
 function section(v: unknown, path: string): HomeSection {
   const type = oneOf((v as Obj | null)?.type, `${path}.type`, ['intro', 'featured', 'articles', 'featuredEvents', 'sportsGrid', 'upcomingEditions', 'block', 'adSlot'] as const);
-  const base = (keys: string[]) => { const o = obj(v, path, ['id', 'type', 'enabled', ...keys]); return { o, id: id(o.id, `${path}.id`), enabled: bool(o.enabled, `${path}.enabled`) }; };
+  // `container` is optional everywhere it is supported: only accepted as a key when the stored
+  // document actually carries it, so earlier documents keep validating untouched.
+  const hasContainer = !!v && typeof v === 'object' && Object.hasOwn(v as Obj, 'container');
+  const containerFields: readonly (keyof SectionContainer)[] = type === 'intro' ? INTRO_CONTAINER_FIELDS : CONTAINER_FIELDS;
+  const containerKey = hasContainer && !(NO_CONTAINER_TYPES as readonly string[]).includes(type) ? ['container'] : [];
+  const base = (keys: string[]) => {
+    const o = obj(v, path, ['id', 'type', 'enabled', ...keys, ...containerKey]);
+    const container = containerKey.length ? { container: sectionContainer(o.container, `${path}.container`, containerFields) } : {};
+    return { o, id: id(o.id, `${path}.id`), enabled: bool(o.enabled, `${path}.enabled`), ...container };
+  };
   switch (type) {
     case 'intro': { const legacy = !Object.hasOwn(v as Obj, 'appearance'); const { o, ...b } = base(['eyebrow', 'title', 'text', 'primaryCta', 'secondaryCta', ...(legacy ? [] : ['appearance'])]); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 120), title: text(o.title, `${path}.title`, 200, true), text: text(o.text, `${path}.text`, 600), primaryCta: cta(o.primaryCta, `${path}.primaryCta`), secondaryCta: cta(o.secondaryCta, `${path}.secondaryCta`), ...(legacy ? {} : { appearance: introAppearance(o.appearance, `${path}.appearance`) }) }; }
     case 'featured': { const legacy = !Object.hasOwn(v as Obj, 'layout'); const { o, ...b } = base(['label', 'source', 'count', ...(legacy ? [] : ['layout'])]); return { ...b, type, label: text(o.label, `${path}.label`, 60), source: source(o.source, `${path}.source`), count: int(o.count, `${path}.count`, 1, 4), ...(legacy ? {} : { layout: oneOf(o.layout, `${path}.layout`, ['lead-grid', 'grid'] as const) }) }; }

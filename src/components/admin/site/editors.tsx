@@ -16,6 +16,7 @@ import {
 import { ArticlePicker, DateTimeField, LinkFields, Pill, RowControls, Select, Text, Toggle, inputClass, labelClass, move, newId } from './fields';
 import { DataFetcherEditor } from './DataFetcherEditor';
 import { SectionPreview } from './SectionPreview';
+import { SectionAppearanceEditor } from './SectionAppearanceEditor';
 
 const card = 'rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-950';
 const addBtn = 'inline-flex items-center gap-1.5 rounded-lg border border-dashed border-stone-400 px-3 py-2 text-xs font-semibold text-stone-700 hover:border-amber-500 hover:text-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-stone-600 dark:text-stone-200';
@@ -133,7 +134,13 @@ export function HomepageEditor({ value, onChange, blocks, unsaved = false }: { v
               <Toggle label={s.enabled ? 'Visible' : 'Hidden'} checked={s.enabled} onChange={(enabled) => setAt(i, { ...s, enabled })} />
               <RowControls index={i} count={value.sections.length} label={SECTION_LABEL[s.type]} onMove={(to) => onChange({ sections: move(value.sections, i, to) })} onRemove={() => onChange({ sections: value.sections.filter((_, j) => j !== i) })} />
             </div>
-            {open === s.id && <div className="mt-4 border-t border-stone-200 pt-4 dark:border-stone-800"><SectionFields s={s} blocks={blocks} document={value} unsaved={unsaved} set={(n) => setAt(i, n)} /></div>}
+            {open === s.id && (
+              <div className="mt-4 space-y-4 border-t border-stone-200 pt-4 dark:border-stone-800">
+                <SectionFields s={s} blocks={blocks} document={value} unsaved={unsaved} set={(n) => setAt(i, n)} />
+                {/* SS-DEV-03B: shared container controls, collapsed, for every type that supports them. */}
+                <SectionAppearanceEditor section={s} onChange={(n) => setAt(i, n)} />
+              </div>
+            )}
           </li>
         ))}
       </ol>

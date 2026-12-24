@@ -4,6 +4,7 @@ import type { MediaAsset } from '../../lib/media';
 import { DEFAULT_INTRO_APPEARANCE } from '../../lib/siteExperience/intro';
 import { ResponsiveImage } from '../editorial/ResponsiveImage';
 import { SiteLink } from './SiteLink';
+import { spacingProps } from './SectionShell';
 import styles from './IntroBanner.module.css';
 
 export function IntroBanner({ section: s, image, firstHeading = false, atTop = false, preview = false, mobilePreview = false }: {
@@ -12,6 +13,10 @@ export function IntroBanner({ section: s, image, firstHeading = false, atTop = f
   firstHeading?: boolean; atTop?: boolean; preview?: boolean; mobilePreview?: boolean;
 }) {
   const a = s.appearance ?? DEFAULT_INTRO_APPEARANCE;
+  // SS-DEV-03B: the banner owns its own frame (IntroAppearance), so the shared container
+  // contributes spacing only. Nothing is added to the markup when none is configured, and
+  // the CMS banner preview is never spaced: it is a box, not a page.
+  const spacing = spacingProps(preview ? undefined : s.container);
   const full = a.bannerWidth === 'full';
   const [lead, ...rest] = s.eyebrow.split(' · ');
   const Heading = preview ? 'h3' : firstHeading ? 'h1' : 'h2';
@@ -29,7 +34,9 @@ export function IntroBanner({ section: s, image, firstHeading = false, atTop = f
   return <section data-section={s.id} data-intro-style={a.style} data-height={a.height} data-text-size={a.textSize}
     data-align={a.align} data-vertical={a.vertical} data-width={a.width} data-device={mobilePreview ? 'mobile' : undefined}
     data-banner-width={full ? 'full' : undefined} data-at-top={full && atTop && !preview ? 'true' : undefined}
-    data-preview={preview ? 'true' : undefined} className={styles.banner} style={variables}>
+    data-preview={preview ? 'true' : undefined}
+    className={spacing.className ? `${styles.banner} ${spacing.className}` : styles.banner} style={variables}
+    data-space-above={spacing['data-space-above']} data-space-below={spacing['data-space-below']}>
     {image && <div className={styles.background} aria-hidden="true"><ResponsiveImage asset={image} alt="" sizes={preview ? '(max-width: 640px) 100vw, 900px' : full ? '100vw' : '(max-width: 1536px) 100vw, 1536px'} className={styles.image} priority={!preview && firstHeading} /></div>}
     <div className={styles.scrim} aria-hidden="true" />
     <div className={styles.treatment} aria-hidden="true" />

@@ -173,13 +173,50 @@ export interface IntroAppearance {
   /** Banner box on the public page: inside the site column (default) or edge to edge. */
   bannerWidth?: 'contained' | 'full';
 }
+
+/* ── SS-DEV-03B: shared section container ──────────────────────────────────
+ * Appearance of the box a section sits in, shared by every section type that
+ * renders its own <section> element. Deliberately named `container`, not
+ * `appearance`: `intro.appearance` already holds IntroAppearance (the banner
+ * interior), and the two must not collide. Every field is optional, and an
+ * absent field means "whatever the renderer already does", so a document
+ * saved before this existed renders byte-identically.
+ *
+ * Values are enumerated, never free text: the renderer turns them into
+ * data-* attributes matched by SectionShell.module.css, so no CSS, class name
+ * or length is ever composed from stored configuration. */
+export const CONTAINER_WIDTHS = ['contained', 'wide', 'full'] as const;
+export const CONTAINER_ALIGNMENTS = ['left', 'center'] as const;
+export const CONTAINER_SPACES = ['none', 'tight', 'normal', 'loose'] as const;
+export const CONTAINER_PADDINGS = ['none', 'compact', 'normal', 'spacious'] as const;
+export const CONTAINER_BORDERS = ['none', 'hairline', 'standard'] as const;
+export const CONTAINER_RADII = ['none', 'md', 'lg', 'xl'] as const;
+export const CONTAINER_SHADOWS = ['none', 'sm', 'md'] as const;
+export interface SectionContainer {
+  /** Inside the site column (default), out to the viewport gutters, or edge to edge. */
+  width?: (typeof CONTAINER_WIDTHS)[number];
+  align?: (typeof CONTAINER_ALIGNMENTS)[number];
+  /** Gap to the section above. Sibling margins collapse, so this never adds to the page rhythm. */
+  spaceAbove?: (typeof CONTAINER_SPACES)[number];
+  /** Gap to the section below. Replaces the page rhythm on the same property. */
+  spaceBelow?: (typeof CONTAINER_SPACES)[number];
+  padding?: (typeof CONTAINER_PADDINGS)[number];
+  border?: (typeof CONTAINER_BORDERS)[number];
+  radius?: (typeof CONTAINER_RADII)[number];
+  shadow?: (typeof CONTAINER_SHADOWS)[number];
+}
+/** Container fields an intro banner accepts: IntroAppearance owns the rest. */
+export const INTRO_CONTAINER_FIELDS = ['spaceAbove', 'spaceBelow'] as const;
+/** Section types with no container configuration at all (they render no <section> of their own). */
+export const NO_CONTAINER_TYPES = ['block', 'adSlot'] as const;
+
 export type HomeSection =
-  | (SectionBase & { type: 'intro'; eyebrow: string; title: string; text: string; primaryCta: CtaLink | null; secondaryCta: CtaLink | null; appearance?: IntroAppearance })
-  | (SectionBase & { type: 'featured'; label: string; source: ArticleSource; count: number; layout?: 'lead-grid' | 'grid' })
-  | (SectionBase & { type: 'articles'; eyebrow: string; title: string; layout: 'lead-grid' | 'grid' | 'list'; source: ArticleSource; count: number; moreLink: CtaLink | null })
-  | (SectionBase & { type: 'featuredEvents'; eyebrow: string; title: string; count: number })
-  | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string })
-  | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number })
+  | (SectionBase & { type: 'intro'; eyebrow: string; title: string; text: string; primaryCta: CtaLink | null; secondaryCta: CtaLink | null; appearance?: IntroAppearance; container?: SectionContainer })
+  | (SectionBase & { type: 'featured'; label: string; source: ArticleSource; count: number; layout?: 'lead-grid' | 'grid'; container?: SectionContainer })
+  | (SectionBase & { type: 'articles'; eyebrow: string; title: string; layout: 'lead-grid' | 'grid' | 'list'; source: ArticleSource; count: number; moreLink: CtaLink | null; container?: SectionContainer })
+  | (SectionBase & { type: 'featuredEvents'; eyebrow: string; title: string; count: number; container?: SectionContainer })
+  | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string; container?: SectionContainer })
+  | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number; container?: SectionContainer })
   | (SectionBase & { type: 'block'; blockId: string })
   | (SectionBase & { type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE' });
 

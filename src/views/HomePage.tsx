@@ -9,15 +9,16 @@
  */
 
 import React from 'react';
-import Link from 'next/link';
 import { ArticleCard } from '../components/editorial/ArticleCard';
 import { EventCard } from '../components/editorial/EventCard';
+import { SportTile } from '../components/editorial/SportTile';
+import { UpcomingEditionCard } from '../components/editorial/UpcomingEditionCard';
 import { AdSlot } from '../components/ui/AdSlot';
 import { JsonLd } from '../components/seo/JsonLd';
 import { GlobalBlock } from '../components/site/GlobalBlocks';
 import { SiteLink } from '../components/site/SiteLink';
 import { IntroBanner } from '../components/site/IntroBanner';
-import { SportIcon } from '../components/ui/SportIcon';
+import { SectionShell } from '../components/site/SectionShell';
 import { BRANDING } from '../config/branding';
 import { absoluteUrl } from '../lib/paths';
 import type { ResolvedSection } from '../../server/services/public/siteLayout';
@@ -53,10 +54,10 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
       ? (section.section as Extract<HomeSection, { type: 'featured' }>).label
       : (section.section as Extract<HomeSection, { type: 'articles' }>).title;
     return (
-      <section data-section={section.id} aria-label={heading || 'Stories'}>
+      <SectionShell id={section.id} container={section.section.container} label={heading || 'Stories'}>
         {heading && <p className={`${eyebrowClass} mb-3`}>{heading}</p>}
         <p className="text-sm text-stone-600 dark:text-stone-400">{section.emptyMessage}</p>
-      </section>
+      </SectionShell>
     );
   }
   switch (section.type) {
@@ -73,7 +74,7 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
       const s = section.section as Extract<HomeSection, { type: 'featured' }>;
       const [lead, ...others] = section.articles;
       return (
-        <section data-section={s.id} aria-label={s.label || 'Featured stories'}>
+        <SectionShell id={s.id} container={s.container} label={s.label || 'Featured stories'}>
           {s.label && <p className={`${eyebrowClass} mb-3`}>{s.label}</p>}
           {s.layout === 'grid' ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">{section.articles.map((a) => <ArticleCard key={a.id} article={a} variant="standard" />)}</div> : <>
           <div className="mb-6"><ArticleCard article={lead} variant="lead" /></div>
@@ -83,7 +84,7 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
             </div>
           )}
           </>}
-        </section>
+        </SectionShell>
       );
     }
 
@@ -94,7 +95,7 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
         const [leadArticle, ...rest] = section.articles;
         const secondary = rest.slice(0, 3), compact = rest.slice(3);
         return (
-          <section data-section={s.id} aria-labelledby={`${s.id}-heading`}>
+          <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`}>
             <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={link} />
             {leadArticle && <div className="mb-8"><ArticleCard article={leadArticle} variant="lead" /></div>}
             {rest.length > 0 && (
@@ -117,11 +118,11 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
                 </div>
               </div>
             )}
-          </section>
+          </SectionShell>
         );
       }
       return (
-        <section data-section={s.id} aria-labelledby={`${s.id}-heading`}>
+        <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`}>
           <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={link} />
           {s.layout === 'grid' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -132,53 +133,38 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
               {section.articles.map((a) => <ArticleCard key={a.id} article={a} variant="compact" />)}
             </div>
           )}
-        </section>
+        </SectionShell>
       );
     }
 
     case 'featuredEvents': {
       const s = section.section;
       return (
-        <section data-section={s.id} aria-labelledby={`${s.id}-heading`}>
+        <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`}>
           <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={{ label: 'All Permanent Events', href: '/events/' }} />
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             {section.events.map((evt) => <EventCard key={evt.id} event={evt} />)}
           </div>
-        </section>
+        </SectionShell>
       );
     }
 
     case 'sportsGrid': {
       const s = section.section;
       return (
-        <section data-section={s.id} aria-labelledby={`${s.id}-heading`}>
+        <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`}>
           <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={{ label: 'Full Sports Directory', href: '/sports/' }} />
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {section.sports.map((sp) => (
-              <Link key={sp.id} href={`/${sp.slug}/`} className="group p-5 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] hover:border-amber-500/60 dark:hover:border-amber-500/60 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between text-xs text-stone-500 mb-2 dark:text-stone-400">
-                    <SportIcon slug={sp.slug} name={sp.name} icon={sp.icon} iconImage={sp.iconImage} size="lg" />
-                    <span className="tabular-nums font-mono text-[11px]">{sp.eventCount} {sp.eventCount === 1 ? 'Event' : 'Events'}</span>
-                  </div>
-                  <h3 className="font-serif text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">{sp.name}</h3>
-                  <p className="mt-1.5 text-xs text-stone-600 dark:text-stone-400 line-clamp-2 leading-relaxed">{sp.tagline}</p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-stone-100 dark:border-stone-800/80 flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400">
-                  <span>{sp.articleCount} Articles</span>
-                  <span className="group-hover:translate-x-1 transition-transform text-amber-700 dark:text-amber-400 font-semibold">Explore &rarr;</span>
-                </div>
-              </Link>
-            ))}
+            {section.sports.map((sp) => <SportTile key={sp.id} sport={sp} />)}
           </div>
-        </section>
+        </SectionShell>
       );
     }
 
     case 'upcomingEditions': {
       const s = section.section;
       return (
-        <section data-section={s.id} aria-labelledby={`${s.id}-heading`} className="rounded-2xl bg-stone-100 dark:bg-stone-900/60 p-6 sm:p-8 border border-stone-200 dark:border-stone-800">
+        <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`} className="rounded-2xl bg-stone-100 dark:bg-stone-900/60 p-6 sm:p-8 border border-stone-200 dark:border-stone-800">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-6 pb-2 border-b border-stone-200 dark:border-stone-800 gap-2">
             <div>
               {s.eyebrow && <span className={eyebrowClass}>{s.eyebrow}</span>}
@@ -187,28 +173,9 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
             <span className="text-xs text-stone-600 dark:text-stone-400">Official tournament dates & session matrices</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {section.editions.map((ed) => (
-              <Link key={ed.id} href={ed.url} className="group p-5 rounded-xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between text-xs text-amber-700 dark:text-amber-500 font-semibold mb-2">
-                    <span>{ed.sportName}</span>
-                    <span className="font-mono text-stone-500 text-[11px] dark:text-stone-400">{ed.status.toUpperCase()}</span>
-                  </div>
-                  <h3 className="font-serif text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">{ed.title}</h3>
-                  <div className="mt-3 space-y-1 text-xs text-stone-600 dark:text-stone-400">
-                    {(ed.startDate || ed.endDate) && <p className="tabular-nums"><strong className="text-stone-800 dark:text-stone-200">{ed.startDate && ed.endDate ? 'Dates:' : ed.startDate ? 'Start:' : 'End:'}</strong> {ed.startDate && ed.endDate ? `${ed.startDate} to ${ed.endDate}` : ed.startDate || ed.endDate}</p>}
-                    {ed.venue && <p><strong className="text-stone-800 dark:text-stone-200">Venue:</strong> {ed.venue}</p>}
-                    {ed.prizeMoneyTotal && <p className="tabular-nums"><strong className="text-stone-800 dark:text-stone-200">Purse:</strong> {ed.prizeMoneyTotal}</p>}
-                  </div>
-                </div>
-                <div className="mt-4 pt-3 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between text-xs font-semibold text-amber-700 dark:text-amber-400">
-                  <span>View Edition Guide</span>
-                  <span>&rarr;</span>
-                </div>
-              </Link>
-            ))}
+            {section.editions.map((ed) => <UpcomingEditionCard key={ed.id} edition={ed} />)}
           </div>
-        </section>
+        </SectionShell>
       );
     }
   }

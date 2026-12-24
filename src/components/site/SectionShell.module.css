@@ -1,0 +1,129 @@
+/**
+ * SS-DEV-03B — shared homepage section container.
+ *
+ * Every rule here is selected by a data-* attribute whose value comes from a
+ * validated enum (src/lib/siteExperience/types.ts), so nothing in this file can
+ * be reached by arbitrary stored input. Numbers are literals in this file, not
+ * values interpolated from configuration.
+ *
+ * Specificity note (spacing): Tailwind v4 emits `space-y-12` as
+ * `:where(& > :not(:last-child)) { margin-block-end: 3rem }`, which has zero
+ * specificity. A `.shell[data-space-below]` rule here is (0,2,0) and therefore
+ * replaces it on the same property and the same element — the page rhythm is
+ * overridden, never added to. See the spacing precedence note below.
+ */
+
+/* `.shell` carries no appearance of its own: it exists so the attribute rules
+   below have a class to hang off, and is applied only when a section actually
+   has container configuration. An unconfigured section keeps its original
+   markup with no class at all. */
+.shell { min-width: 0; }
+
+/* ── Spacing ───────────────────────────────────────────────────────────────
+ * Precedence, deterministic and documented:
+ *   1. The page wrapper's `space-y-12` gives every section but the last a
+ *      3rem bottom margin. That is the default rhythm.
+ *   2. `spaceBelow` sets margin-block-end on the same element, replacing (1).
+ *   3. `spaceAbove` sets margin-block-start. The wrapper is a plain block
+ *      container, so adjacent sibling margins collapse: the gap between two
+ *      sections is max(upper spaceBelow, lower spaceAbove) and can never be
+ *      their sum. Compounding is impossible by construction.
+ *   4. Because of (3), tightening a gap below the page rhythm requires
+ *      spaceBelow on the section above it, not only spaceAbove on this one. */
+.shell[data-space-above='none'] { margin-block-start: 0; }
+.shell[data-space-above='tight'] { margin-block-start: 1rem; }
+.shell[data-space-above='normal'] { margin-block-start: 2rem; }
+.shell[data-space-above='loose'] { margin-block-start: 4rem; }
+.shell[data-space-below='none'] { margin-block-end: 0; }
+.shell[data-space-below='tight'] { margin-block-end: 1rem; }
+.shell[data-space-below='normal'] { margin-block-end: 2rem; }
+.shell[data-space-below='loose'] { margin-block-end: 4rem; }
+
+/* ── Width ─────────────────────────────────────────────────────────────────
+ * `contained` is the default and emits no rule. `wide` and `full` break out of
+ * the site column (main: max-w-[98rem] with px-4 / sm:px-6 / lg:px-8), using
+ * the same arithmetic as the full-width intro banner. The page clips
+ * horizontal overflow, so 100vw never introduces a sideways scrollbar. */
+.shell[data-width='wide'],
+.shell[data-width='full'] {
+  --page-gutter: 1rem;
+  width: 100vw;
+  max-width: none;
+  margin-inline-start: calc(50% - 50vw);
+  margin-inline-end: calc(50% - 50vw);
+}
+.shell[data-width='wide'] {
+  padding-inline-start: calc(max(0px, (100vw - 98rem) / 2) + var(--page-gutter));
+  padding-inline-end: calc(max(0px, (100vw - 98rem) / 2) + var(--page-gutter));
+}
+.shell[data-width='full'] {
+  padding-inline-start: 0;
+  padding-inline-end: 0;
+  border-radius: 0;
+  border-inline-width: 0;
+}
+@media (min-width: 640px) {
+  .shell[data-width='wide'], .shell[data-width='full'] { --page-gutter: 1.5rem; }
+}
+@media (min-width: 1024px) {
+  .shell[data-width='wide'], .shell[data-width='full'] { --page-gutter: 2rem; }
+}
+
+/* ── Alignment ─────────────────────────────────────────────────────────────
+ * Centres the section's own text (heading, eyebrow, strapline). Cards keep
+ * their own alignment: ArticleCard renders <article>, and the sport tile and
+ * edition card render <a>, so both are reset here. Known limitation: an event
+ * card's root is a <div>, so its description centres too under
+ * align='center'. */
+.shell[data-align='center'] { text-align: center; }
+.shell[data-align='center'] :is(article, a) { text-align: initial; }
+
+/* ── Padding ───────────────────────────────────────────────────────────────
+ * Higher specificity than a Tailwind `p-6` utility (0,1,0), so a section that
+ * already hardcodes padding is overridden rather than fought with. */
+.shell[data-padding='none'] { padding: 0; }
+.shell[data-padding='compact'] { padding: 1rem; }
+.shell[data-padding='normal'] { padding: 1.5rem; }
+.shell[data-padding='spacious'] { padding: 2.5rem; }
+@media (min-width: 640px) {
+  .shell[data-padding='normal'] { padding: 2rem; }
+  .shell[data-padding='spacious'] { padding: 3.5rem; }
+}
+
+/* ── Border, radius, shadow ────────────────────────────────────────────────
+ * Colours are stone-200 / stone-300 in light and stone-800 / stone-700 in
+ * dark, matching the palette already used across the homepage. Each pair is
+ * declared here, so configuration cannot produce a light-only colour. */
+.shell[data-border='none'] { border: 0; }
+.shell[data-border='hairline'] { border: 1px solid #e7e5e4; }
+.shell[data-border='standard'] { border: 1px solid #d6d3d1; }
+:global(.dark) .shell[data-border='hairline'] { border-color: #292524; }
+:global(.dark) .shell[data-border='standard'] { border-color: #44403c; }
+
+.shell[data-radius='none'] { border-radius: 0; }
+.shell[data-radius='md'] { border-radius: 0.5rem; }
+.shell[data-radius='lg'] { border-radius: 0.75rem; }
+.shell[data-radius='xl'] { border-radius: 1rem; }
+
+.shell[data-shadow='none'] { box-shadow: none; }
+.shell[data-shadow='sm'] { box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); }
+.shell[data-shadow='md'] { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); }
+:global(.dark) .shell[data-shadow='sm'] { box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.4); }
+:global(.dark) .shell[data-shadow='md'] { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.45), 0 2px 4px -2px rgb(0 0 0 / 0.45); }
+
+/* A full-width section keeps square corners whatever radius is configured:
+   rounded edges off the viewport edge are never what was meant. */
+.shell[data-width='full'][data-radius] { border-radius: 0; }
+
+/* ── Spacing-only hook ─────────────────────────────────────────────────────
+ * The intro banner renders its own <section> (IntroBanner.module.css owns its
+ * frame), so it composes only the spacing rules. Declared as a separate class
+ * so IntroBanner never picks up the container rules it must not have. */
+.spacing[data-space-above='none'] { margin-block-start: 0; }
+.spacing[data-space-above='tight'] { margin-block-start: 1rem; }
+.spacing[data-space-above='normal'] { margin-block-start: 2rem; }
+.spacing[data-space-above='loose'] { margin-block-start: 4rem; }
+.spacing[data-space-below='none'] { margin-block-end: 0; }
+.spacing[data-space-below='tight'] { margin-block-end: 1rem; }
+.spacing[data-space-below='normal'] { margin-block-end: 2rem; }
+.spacing[data-space-below='loose'] { margin-block-end: 4rem; }
