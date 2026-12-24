@@ -56,6 +56,22 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
       </SectionShell>
     );
   }
+  // SS-DEV-03E: the same empty-state contract for the three entity sections.
+  // A section with no items reaches the renderer only when its empty state is
+  // set to show a message; otherwise the resolver drops it, as before.
+  if ((section.type === 'featuredEvents' || section.type === 'sportsGrid' || section.type === 'upcomingEditions') && section.emptyMessage) {
+    const items = section.type === 'featuredEvents' ? section.events : section.type === 'sportsGrid' ? section.sports : section.editions;
+    if (!items.length) {
+      const s = section.section;
+      return (
+        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
+          <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} config={s.header}
+            description={resolveDescription(s.type, s.header)} link={resolveViewAll(s.type, s.header)} />
+          <p className="text-sm text-stone-600 dark:text-stone-400">{section.emptyMessage}</p>
+        </SectionShell>
+      );
+    }
+  }
   switch (section.type) {
     case 'adSlot':
       return <AdSlot id={section.slot} />;

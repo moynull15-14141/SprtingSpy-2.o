@@ -136,6 +136,75 @@ export function ArticlePicker({ label, value, onChange, max }: { label: string; 
   );
 }
 
+/**
+ * SS-DEV-03E: a searchable picker over a list the CMS already holds (sports,
+ * events, editions, groups). The same shape as ArticlePicker, but the
+ * candidates come from context rather than a search endpoint, so it needs no
+ * new API. `ordered` adds the move controls; an unordered picker is used for
+ * filters and exclusions, where position means nothing.
+ */
+export interface PickerOption { id: string; label: string; detail?: string; warning?: string }
+export function EntityPicker({ label, value, onChange, options, max, noun, ordered = true, placeholder }: {
+  label: string;
+  value: string[];
+  onChange: (ids: string[]) => void;
+  options: PickerOption[];
+  max: number;
+  noun: string;
+  ordered?: boolean;
+  placeholder?: string;
+}) {
+  const listId = useId();
+  const [q, setQ] = useState('');
+  const byId = new Map(options.map((o) => [o.id, o]));
+  const needle = q.trim().toLowerCase();
+  const matches = options
+    .filter((o) => !value.includes(o.id) && (!needle || o.label.toLowerCase().includes(needle) || (o.detail ?? '').toLowerCase().includes(needle)))
+    .slice(0, 8);
+  return (
+    <div className="space-y-2">
+      <span className={labelClass}>{label} ({value.length}/{max})</span>
+      {value.length > 0 && (
+        <ol className="space-y-1">
+          {value.map((id, i) => {
+            const o = byId.get(id);
+            return (
+              <li key={id} className="flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs dark:border-stone-800 dark:bg-stone-950">
+                {ordered && <span className="w-4 text-stone-500 dark:text-stone-400">{i + 1}.</span>}
+                <span className="min-w-0 flex-1 truncate">{o?.label ?? id}</span>
+                {(!o || o.warning) && (
+                  <span className="rounded bg-rose-100 px-1.5 text-[10px] font-bold uppercase text-rose-800 dark:bg-rose-950 dark:text-rose-300">
+                    {o?.warning ?? 'no longer available — will be skipped'}
+                  </span>
+                )}
+                {ordered
+                  ? <RowControls index={i} count={value.length} label={noun} onMove={(to) => onChange(move(value, i, to))} onRemove={() => onChange(value.filter((x) => x !== id))} />
+                  : <button type="button" className={iconBtn} onClick={() => onChange(value.filter((x) => x !== id))} aria-label={`Remove ${o?.label ?? id}`} title="Remove"><Trash2 size={15} /></button>}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {value.length < max && (
+        <div>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder ?? `Search ${noun}s…`} aria-label={`Search ${label}`} aria-controls={listId} className={inputClass} />
+          <ul id={listId} className="mt-1 max-h-48 overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-800">
+            {matches.map((o) => (
+              <li key={o.id}>
+                <button type="button" onClick={() => { onChange([...value, o.id]); setQ(''); }} className="w-full px-2 py-1.5 text-left text-xs hover:bg-amber-50 focus-visible:bg-amber-50 focus-visible:outline-none dark:hover:bg-stone-800 dark:focus-visible:bg-stone-800">
+                  <strong className="block truncate">{o.label}</strong>
+                  {o.detail && <span className="text-[10px] text-stone-500 dark:text-stone-400">{o.detail}</span>}
+                </button>
+              </li>
+            ))}
+            {!matches.length && <li className="px-2 py-1.5 text-xs text-stone-500 dark:text-stone-400">No {noun} matches.</li>}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Pill({ children, tone = 'stone' }: { children: React.ReactNode; tone?: 'stone' | 'emerald' | 'amber' | 'sky' | 'violet' }) {
   const tones = { stone: 'bg-stone-200 text-stone-800 dark:bg-stone-800 dark:text-stone-200', emerald: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300', amber: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300', sky: 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-300', violet: 'bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-300' };
   return <span className={`inline-flex items-center rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${tones[tone]}`}>{children}</span>;

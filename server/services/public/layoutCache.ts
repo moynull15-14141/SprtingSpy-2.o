@@ -49,14 +49,42 @@ import { canonicalJson } from './canonical';
  */
 export const VOLATILE_BUCKET_MS = 60_000;
 
-/** True when any part of the configuration makes the result depend on the current time. */
+/**
+ * True when any part of the configuration makes the result depend on the
+ * current time to the minute: a rolling window measured in days from now.
+ *
+ * SS-DEV-03E adds `withinDays`, the edition equivalent of
+ * `publishedWithinDays`. Both are listed explicitly rather than matched by
+ * name shape, so a future field that merely contains "days" cannot make every
+ * homepage volatile by accident.
+ */
+const RELATIVE_WINDOW_KEYS = ['publishedWithinDays', 'withinDays'];
 export function hasRelativeWindow(config: unknown): boolean {
   if (!config || typeof config !== 'object') return false;
   if (Array.isArray(config)) return config.some(hasRelativeWindow);
   for (const [key, value] of Object.entries(config as Record<string, unknown>)) {
-    if (key === 'publishedWithinDays' && value != null) return true;
+    if (RELATIVE_WINDOW_KEYS.includes(key) && value != null) return true;
     if (hasRelativeWindow(value)) return true;
   }
+  return false;
+}
+
+/**
+ * True when the result depends on the CALENDAR DAY rather than on the minute.
+ *
+ * An upcoming-editions section is defined by `editionTimingWhere('upcoming')`,
+ * which compares against today's UTC date: at midnight an edition stops being
+ * upcoming whether or not the configuration changed. A per-minute bucket would
+ * be wasteful for that, and no bucket at all would let a cached entry outlive
+ * the day it was built for, so such a layout carries the date it was resolved
+ * against. A homepage without one of these sections keeps a stable key.
+ */
+export function hasCalendarWindow(config: unknown): boolean {
+  if (!config || typeof config !== 'object') return false;
+  if (Array.isArray(config)) return config.some(hasCalendarWindow);
+  const o = config as Record<string, unknown>;
+  if (o.type === 'upcomingEditions') return true;
+  for (const value of Object.values(o)) if (hasCalendarWindow(value)) return true;
   return false;
 }
 
@@ -77,9 +105,10 @@ const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 export function layoutIdentity(consumer: string, config: unknown, now = Date.now()): string {
   const body = digest(canonicalJson({ consumer, config }));
   // A volatile layout rotates on a bounded schedule; a stable one never does.
-  return hasRelativeWindow(config)
-    ? `${consumer}/${body}@${Math.floor(now / VOLATILE_BUCKET_MS)}`
-    : `${consumer}/${body}`;
+  const bucket = hasRelativeWindow(config) ? `@${Math.floor(now / VOLATILE_BUCKET_MS)}` : '';
+  // A calendar-dependent layout additionally carries the UTC date it describes.
+  const day = hasCalendarWindow(config) ? `#${new Date(now).toISOString().slice(0, 10)}` : '';
+  return `${consumer}/${body}${bucket}${day}`;
 }
 
 /**

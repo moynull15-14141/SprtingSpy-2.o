@@ -15,6 +15,9 @@ import {
   BACKGROUND_KINDS, BACKGROUND_GRADIENTS, CARD_VARIANTS, CARD_ASPECTS, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS,
   ARTICLE_CARD_FIELDS, EVENT_CARD_FIELDS, SPORT_TILE_FIELDS, EDITION_CARD_FIELDS,
   GRID_FIELDS, MOBILE_FIELDS, INTRO_MOBILE_FIELDS, BLOCK_MOBILE_FIELDS, NO_GRID_TYPES, NO_CARD_TYPES,
+  type EventSelection, type SportSelection, type EditionSelection,
+  SELECTION_MODES, EVENT_SCOPES, EVENT_SORTS, SPORT_SORTS, EDITION_SORTS,
+  EVENT_SELECTION_FIELDS, SPORT_SELECTION_FIELDS, EDITION_SELECTION_FIELDS, SELECTION_TYPES,
 } from './types';
 import { validateSafeUrl } from '../../../server/validation';
 
@@ -215,6 +218,105 @@ function source(v: unknown, path: string): ArticleSource {
     out.manualFiltering = mf;
   }
   return out;
+}
+
+/**
+ * SS-DEV-03E: content selection for the three non-article sections.
+ *
+ * The same shape of contract as ArticleSource — a mode, chosen ids, filters,
+ * exclusions, an ordering and the two shared policies — expressed per entity
+ * kind so no section is offered a control its entity cannot honour. Every
+ * field is optional and the absent state is the pre-03E behaviour.
+ *
+ * `allowed` is the section type's field list, so a selection can never carry
+ * another section type's fields even if they would otherwise validate.
+ */
+const MAX_SELECTED = 24;
+/** Entity ids are database ids (cuid-like, sometimes with a timestamp suffix), not short slugs. */
+const ENTITY_ID = /^[A-Za-z0-9_-]{1,100}$/;
+/** Chosen ids: bounded, unique, and non-empty when the mode needs them. */
+function idList(v: unknown, path: string, what: string): string[] {
+  const list = arr(v, path, MAX_SELECTED).map((x, i) => (typeof x === 'string' && ENTITY_ID.test(x.trim()) ? x.trim() : fail(`${path}[${i}]`, `must be ${what}`)));
+  if (new Set(list).size !== list.length) fail(path, 'contains the same selection twice');
+  return list;
+}
+
+function eventSelection(v: unknown, path: string, allowed: readonly string[]): EventSelection {
+  const o = objOpt(v, path, ['mode'], allowed.filter((k) => k !== 'mode'));
+  const mode = oneOf(o.mode, `${path}.mode`, SELECTION_MODES);
+  const out: EventSelection = { mode };
+  if ('eventIds' in o) out.eventIds = idList(o.eventIds, `${path}.eventIds`, 'an event id');
+  if (mode !== 'auto' && !out.eventIds?.length) fail(`${path}.eventIds`, 'choose at least one event');
+  if ('scope' in o) out.scope = oneOf(o.scope, `${path}.scope`, EVENT_SCOPES);
+  if ('sports' in o) out.sports = slugList(o.sports, `${path}.sports`, SLUG, 'a sport slug');
+  if ('groups' in o) out.groups = slugList(o.groups, `${path}.groups`, SLUG, 'a group slug');
+  if ('exclude' in o) out.exclude = idList(o.exclude, `${path}.exclude`, 'an event id');
+  if ('sort' in o) {
+    const sort = oneOf(o.sort, `${path}.sort`, EVENT_SORTS);
+    if (sort === 'manual' && mode === 'auto') fail(`${path}.sort`, 'manual order needs chosen events: use the manual or mixed mode');
+    out.sort = sort;
+  }
+  if ('fallback' in o) {
+    const fallback = oneOf(o.fallback, `${path}.fallback`, FALLBACK_POLICIES);
+    if (mode === 'auto') fail(`${path}.fallback`, 'replacement of chosen events needs the manual or mixed mode');
+    out.fallback = fallback;
+  }
+  if ('emptyState' in o) out.emptyState = emptyState(o.emptyState, `${path}.emptyState`);
+  return out;
+}
+
+function sportSelection(v: unknown, path: string, allowed: readonly string[]): SportSelection {
+  const o = objOpt(v, path, ['mode'], allowed.filter((k) => k !== 'mode'));
+  const mode = oneOf(o.mode, `${path}.mode`, ['auto', 'manual'] as const);
+  const out: SportSelection = { mode };
+  if ('sportSlugs' in o) out.sportSlugs = slugList(o.sportSlugs, `${path}.sportSlugs`, SLUG, 'a sport slug', MAX_SELECTED);
+  if (mode === 'manual' && !out.sportSlugs?.length) fail(`${path}.sportSlugs`, 'choose at least one sport');
+  if ('exclude' in o) out.exclude = slugList(o.exclude, `${path}.exclude`, SLUG, 'a sport slug', MAX_SELECTED);
+  if ('sort' in o) {
+    const sort = oneOf(o.sort, `${path}.sort`, SPORT_SORTS);
+    // Manual mode keeps the editor's order, so an automatic ordering would be dead configuration.
+    if (mode === 'manual') fail(`${path}.sort`, 'manual mode already orders the chosen sports');
+    out.sort = sort;
+  }
+  if ('limit' in o) out.limit = int(o.limit, `${path}.limit`, 1, MAX_SELECTED);
+  if ('hideEmpty' in o) out.hideEmpty = bool(o.hideEmpty, `${path}.hideEmpty`);
+  if ('emptyState' in o) out.emptyState = emptyState(o.emptyState, `${path}.emptyState`);
+  return out;
+}
+
+function editionSelection(v: unknown, path: string, allowed: readonly string[]): EditionSelection {
+  const o = objOpt(v, path, ['mode'], allowed.filter((k) => k !== 'mode'));
+  const mode = oneOf(o.mode, `${path}.mode`, SELECTION_MODES);
+  const out: EditionSelection = { mode };
+  if ('editionIds' in o) out.editionIds = idList(o.editionIds, `${path}.editionIds`, 'an edition id');
+  if (mode !== 'auto' && !out.editionIds?.length) fail(`${path}.editionIds`, 'choose at least one edition');
+  if ('sports' in o) out.sports = slugList(o.sports, `${path}.sports`, SLUG, 'a sport slug');
+  if ('events' in o) out.events = slugList(o.events, `${path}.events`, SLUG, 'an event slug');
+  if ('exclude' in o) out.exclude = idList(o.exclude, `${path}.exclude`, 'an edition id');
+  if ('withinDays' in o) out.withinDays = int(o.withinDays, `${path}.withinDays`, 1, 730);
+  if ('fromDate' in o) out.fromDate = isoDate(o.fromDate, `${path}.fromDate`);
+  if ('toDate' in o) out.toDate = isoDate(o.toDate, `${path}.toDate`);
+  if (out.fromDate && out.toDate && out.fromDate >= out.toDate) fail(`${path}.toDate`, 'must be after fromDate');
+  if ('sort' in o) {
+    const sort = oneOf(o.sort, `${path}.sort`, EDITION_SORTS);
+    if (sort === 'manual' && mode === 'auto') fail(`${path}.sort`, 'manual order needs chosen editions: use the manual or mixed mode');
+    out.sort = sort;
+  }
+  if ('fallback' in o) {
+    const fallback = oneOf(o.fallback, `${path}.fallback`, FALLBACK_POLICIES);
+    if (mode === 'auto') fail(`${path}.fallback`, 'replacement of chosen editions needs the manual or mixed mode');
+    out.fallback = fallback;
+  }
+  if ('emptyState' in o) out.emptyState = emptyState(o.emptyState, `${path}.emptyState`);
+  return out;
+}
+
+/** The selection validator for one section type, or null where the type takes none. */
+function selectionFor(type: HomeSection['type'], v: unknown, path: string) {
+  if (type === 'featuredEvents') return eventSelection(v, path, EVENT_SELECTION_FIELDS);
+  if (type === 'sportsGrid') return sportSelection(v, path, SPORT_SELECTION_FIELDS);
+  if (type === 'upcomingEditions') return editionSelection(v, path, EDITION_SELECTION_FIELDS);
+  return null;
 }
 
 function introAppearance(v: unknown, path: string): IntroAppearance {
@@ -435,27 +537,32 @@ function section(v: unknown, path: string): HomeSection {
   const cardsKey = own('cards', NO_CARD_TYPES);
   const gridKey = own('grid', NO_GRID_TYPES);
   const mobileKey = own('mobile', NO_CONTAINER_TYPES);
+  // SS-DEV-03E: the same contract for `selection`, accepted only on the three
+  // section types that have entities of their own to select.
+  const selectionKey = !!v && typeof v === 'object' && Object.hasOwn(v as Obj, 'selection')
+    && (SELECTION_TYPES as readonly string[]).includes(type) ? ['selection'] : [];
   const base = (keys: string[]) => {
-    const o = obj(v, path, ['id', 'type', 'enabled', ...keys, ...containerKey, ...headerKey, ...cardsKey, ...gridKey, ...mobileKey]);
+    const o = obj(v, path, ['id', 'type', 'enabled', ...keys, ...containerKey, ...headerKey, ...cardsKey, ...gridKey, ...mobileKey, ...selectionKey]);
     const container = containerKey.length ? { container: sectionContainer(o.container, `${path}.container`, containerFields) } : {};
     const header = headerKey.length ? { header: sectionHeader(o.header, `${path}.header`, headerFieldsFor(type)) } : {};
     const cards = cardsKey.length ? { cards: sectionCards(o.cards, `${path}.cards`, cardFieldsFor(type)) } : {};
     const grid = gridKey.length ? { grid: sectionGrid(o.grid, `${path}.grid`) } : {};
     const mobile = mobileKey.length ? { mobile: sectionMobile(o.mobile, `${path}.mobile`, mobileFieldsFor(type)) } : {};
+    const selection = selectionKey.length ? { selection: selectionFor(type, o.selection, `${path}.selection`)! } : {};
     // A mobile crop only means something when there is a background image to crop.
     if (container.container?.background?.kind !== 'image') {
       for (const k of ['focalX', 'focalY'] as const) {
         if (mobile.mobile && Object.hasOwn(mobile.mobile, k)) fail(`${path}.mobile.${k}`, 'only applies when this section has a background image');
       }
     }
-    return { o, id: id(o.id, `${path}.id`), enabled: bool(o.enabled, `${path}.enabled`), ...container, ...header, ...cards, ...grid, ...mobile };
+    return { o, id: id(o.id, `${path}.id`), enabled: bool(o.enabled, `${path}.enabled`), ...container, ...header, ...cards, ...grid, ...mobile, ...selection };
   };
   switch (type) {
     case 'intro': { const legacy = !Object.hasOwn(v as Obj, 'appearance'); const { o, ...b } = base(['eyebrow', 'title', 'text', 'primaryCta', 'secondaryCta', ...(legacy ? [] : ['appearance'])]); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 120), title: text(o.title, `${path}.title`, 200, true), text: text(o.text, `${path}.text`, 600), primaryCta: cta(o.primaryCta, `${path}.primaryCta`), secondaryCta: cta(o.secondaryCta, `${path}.secondaryCta`), ...(legacy ? {} : { appearance: introAppearance(o.appearance, `${path}.appearance`) }) }; }
     case 'featured': { const legacy = !Object.hasOwn(v as Obj, 'layout'); const { o, ...b } = base(['label', 'source', 'count', ...(legacy ? [] : ['layout'])]); const layout = legacy ? 'lead-grid' : oneOf(o.layout, `${path}.layout`, ['lead-grid', 'grid'] as const); checkGridLayout(path, layout, b.grid, b.cards, b.mobile); return { ...b, type, label: text(o.label, `${path}.label`, 60), source: source(o.source, `${path}.source`), count: int(o.count, `${path}.count`, 1, 4), ...(legacy ? {} : { layout }) }; }
     case 'articles': { const { o, ...b } = base(['eyebrow', 'title', 'layout', 'source', 'count', 'moreLink']); const layout = oneOf(o.layout, `${path}.layout`, ['lead-grid', 'grid', 'list'] as const); checkGridLayout(path, layout, b.grid, b.cards, b.mobile); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true), layout, source: source(o.source, `${path}.source`), count: int(o.count, `${path}.count`, 1, 12), moreLink: cta(o.moreLink, `${path}.moreLink`) }; }
     case 'featuredEvents': case 'upcomingEditions': { const { o, ...b } = base(['eyebrow', 'title', 'count']); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true), count: int(o.count, `${path}.count`, 1, 12) } as HomeSection; }
-    case 'sportsGrid': { const { o, ...b } = base(['eyebrow', 'title']); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true) }; }
+    case 'sportsGrid': { const { o, ...b } = base(['eyebrow', 'title']); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true) } as HomeSection; }
     case 'block': { const { o, ...b } = base(['blockId']); return { ...b, type, blockId: id(o.blockId, `${path}.blockId`) }; }
     case 'adSlot': { const { o, ...b } = base(['slot']); return { ...b, type, slot: oneOf(o.slot, `${path}.slot`, ['HOMEPAGE_TOP', 'HOMEPAGE_MIDDLE'] as const) }; }
   }

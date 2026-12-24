@@ -11,7 +11,7 @@ import {
   _db as db, _listArticles as listArticles, _countArticles as countArticles,
   _publishedArticleWhere as publishedArticleWhere,
   _summarizeEvents as summarizeEvents, _visibleEventWhere as visibleEventWhere,
-  _toSport as toSport, _toEdition as toEdition, editionTimingWhere, editionTimingOrder, type ArticleSummary, type EventSummary,
+  _toSport as toSport, _toEdition as toEdition, type ArticleSummary, type EventSummary,
 } from './content';
 // SS-DEV-02B: the one shared article resolver. Public eligibility, source
 // scopes, canonical source keys, per-source budgets and deduplication all
@@ -20,13 +20,23 @@ import {
   publicArticles, queryOf, queryKey, sourceBudgets, createDedupeScope, resolveSelection, loadQueries,
   type SelectionDiagnostics,
 } from './contentQuery';
+// SS-DEV-03E: the same principles for the three non-article entity kinds,
+// kept out of the article resolver: public eligibility, exclusions, manual
+// precedence, automatic fill, deterministic ordering and one query per kind.
+import {
+  DEFAULT_EVENT_SORT, DEFAULT_SPORT_SORT, editionOrder, editionPickWhere, editionQueryWhere,
+  eventOrder, eventPickWhere, eventQueryWhere, isEmptySport, resolveEntities, sortSports,
+  type EntityDiagnostics,
+} from './entitySelection';
 import { cached } from '../../publicCache';
 import { cachedLayout, layoutIdentity } from './layoutCache';
+import { canonicalJson } from './canonical';
 import { editionPath } from '../../../src/lib/paths';
+import { utcToday } from '../../../src/lib/eventTiming';
 import { effectiveDocuments } from '../../siteExperience';
 import { toMediaAsset, type MediaAsset } from '../../../src/lib/media';
 import { homepageMediaIds } from '../../../src/lib/siteExperience/media';
-import { inWindow, type ArticleSource, type BlockPlacement, type GlobalBlock, type HomeSection, type SiteExperienceDocs } from '../../../src/lib/siteExperience/types';
+import { inWindow, type ArticleSource, type BlockPlacement, type EditionSelection, type EventSelection, type GlobalBlock, type HomeSection, type SiteExperienceDocs, type SportSelection } from '../../../src/lib/siteExperience/types';
 import { HOMEPAGE_H1, HOMEPAGE_INTRO, LEGACY_HOMEPAGE_INTRO } from '../../../src/lib/siteExperience/defaults';
 
 export type ResolvedAnnouncement = { id: string; variant: 'breaking' | 'info'; text: string; href: string | null };
@@ -65,9 +75,9 @@ type WithBackground = { background?: MediaAsset | null };
 export type ResolvedSection =
   | { id: string; type: 'intro'; section: Extract<HomeSection, { type: 'intro' }>; image: MediaAsset | null }
   | ({ id: string; type: 'featured' | 'articles'; section: Extract<HomeSection, { type: 'featured' | 'articles' }>; articles: ArticleSummary[]; total: number; emptyMessage?: string } & WithBackground)
-  | ({ id: string; type: 'featuredEvents'; section: Extract<HomeSection, { type: 'featuredEvents' }>; events: EventSummary[] } & WithBackground)
-  | ({ id: string; type: 'sportsGrid'; section: Extract<HomeSection, { type: 'sportsGrid' }>; sports: (ReturnType<typeof toSport> & { articleCount: number; eventCount: number })[] } & WithBackground)
-  | ({ id: string; type: 'upcomingEditions'; section: Extract<HomeSection, { type: 'upcomingEditions' }>; editions: (ReturnType<typeof toEdition> & { sportName: string; url: string })[] } & WithBackground)
+  | ({ id: string; type: 'featuredEvents'; section: Extract<HomeSection, { type: 'featuredEvents' }>; events: EventSummary[]; emptyMessage?: string } & WithBackground)
+  | ({ id: string; type: 'sportsGrid'; section: Extract<HomeSection, { type: 'sportsGrid' }>; sports: (ReturnType<typeof toSport> & { articleCount: number; eventCount: number })[]; emptyMessage?: string } & WithBackground)
+  | ({ id: string; type: 'upcomingEditions'; section: Extract<HomeSection, { type: 'upcomingEditions' }>; editions: (ReturnType<typeof toEdition> & { sportName: string; url: string })[]; emptyMessage?: string } & WithBackground)
   | ({ id: string; type: 'block'; section: Extract<HomeSection, { type: 'block' }>; block: ResolvedBlock } & WithBackground)
   | { id: string; type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE' };
 
@@ -80,7 +90,7 @@ export async function getHomepageSections(
    * Deliberately NOT part of the returned sections: diagnostics never travel
    * in the public page payload.
    */
-  diagnostics?: Map<string, SelectionDiagnostics>,
+  diagnostics?: Map<string, SelectionDiagnostics | EntityDiagnostics>,
 ): Promise<ResolvedSection[]> {
   const prisma = await db();
   const sections = docs.homepage.sections.filter((s) => s.enabled);
@@ -112,16 +122,55 @@ export async function getHomepageSections(
     const k = queryKey(sectionQueries.get(sec.id)!);
     strictManual.set(k, [...(strictManual.get(k) ?? []), ...sec.source.articleIds]);
   }
-  const [manual, featuredEventRows, sportRows, upcomingRows, articleSources] = await Promise.all([
+  // ── SS-DEV-03E: one query per distinct entity query, not one per section ──
+  // Two sections whose selections produce the same candidate query read the
+  // database once; each takes only as many rows as its own limit can use, so
+  // nothing is over-fetched and nothing is fetched per item.
+  const today = utcToday();
+  const eventSections = sections.filter((x): x is Extract<HomeSection, { type: 'featuredEvents' }> => x.type === 'featuredEvents');
+  const editionSections = sections.filter((x): x is Extract<HomeSection, { type: 'upcomingEditions' }> => x.type === 'upcomingEditions');
+  /** A candidate query's identity: the filters and ordering that decide its rows, nothing else. */
+  const eventKey = (sel?: EventSelection) => canonicalJson({ scope: sel?.scope ?? 'featured', sports: sel?.sports ?? [], groups: sel?.groups ?? [], exclude: sel?.exclude ?? [], sort: sel?.sort ?? DEFAULT_EVENT_SORT });
+  const editionKey = (sel?: EditionSelection) => canonicalJson({ sports: sel?.sports ?? [], events: sel?.events ?? [], exclude: sel?.exclude ?? [], within: sel?.withinDays ?? null, from: sel?.fromDate ?? null, to: sel?.toDate ?? null, sort: sel?.sort ?? 'soonest', today });
+  const plan = <S extends { count: number; selection?: { mode: string; eventIds?: string[]; editionIds?: string[] } }>(
+    list: S[], key: (s: S) => string,
+  ) => {
+    const byKey = new Map<string, { sections: S[]; take: number }>();
+    for (const sec of list) {
+      const k = key(sec);
+      const entry = byKey.get(k) ?? { sections: [], take: 0 };
+      entry.sections.push(sec);
+      // Each section needs at most its own count of candidates: there is no
+      // cross-section entity deduplication, so budgets do not accumulate.
+      entry.take = Math.max(entry.take, sec.count);
+      byKey.set(k, entry);
+    }
+    return byKey;
+  };
+  const eventPlan = plan(eventSections, (x) => eventKey(x.selection));
+  const editionPlan = plan(editionSections, (x) => editionKey(x.selection));
+  const chosenEventIds = eventSections.flatMap((x) => x.selection?.eventIds ?? []);
+  const chosenEditionIds = editionSections.flatMap((x) => x.selection?.editionIds ?? []);
+
+  const [manual, sportRows, articleSources, eventCandidateRows, editionCandidates, chosenEventRows, chosenEditionRows] = await Promise.all([
     publicArticles(manualIds),
-    has('featuredEvents') ? prisma.sportEvent.findMany({ where: visibleEventWhere({ featured: true }) }) : Promise.resolve([]),
     has('sportsGrid') || has('upcomingEditions') ? prisma.sport.findMany({ where: { isVisible: true }, orderBy: { order: 'asc' }, include: { iconMedia: { select: { url: true, variants: true } } } }) : Promise.resolve([]),
-    has('upcomingEditions') ? prisma.eventEdition.findMany({ where: { AND: [{ event: visibleEventWhere() }, editionTimingWhere('upcoming')] }, orderBy: editionTimingOrder('upcoming'), take: 12 }) : Promise.resolve([]),
     loadQueries(queries, budgets, totalsWanted, strictManual),
+    Promise.all([...eventPlan].map(async ([k, { sections: secs, take }]) => [k, await prisma.sportEvent.findMany({
+      where: eventQueryWhere(secs[0].selection), orderBy: eventOrder(secs[0].selection?.sort), take,
+    })] as const)),
+    Promise.all([...editionPlan].map(async ([k, { sections: secs, take }]) => [k, await prisma.eventEdition.findMany({
+      where: editionQueryWhere(secs[0].selection, today), orderBy: editionOrder(secs[0].selection?.sort), take,
+    })] as const)),
+    chosenEventIds.length ? prisma.sportEvent.findMany({ where: eventPickWhere(chosenEventIds) }) : Promise.resolve([]),
+    chosenEditionIds.length ? prisma.eventEdition.findMany({ where: editionPickWhere(chosenEditionIds, today) }) : Promise.resolve([]),
   ]);
   const { candidates: automatic, totals, strictAllowed } = articleSources;
-  const [featuredEvents, counts] = await Promise.all([
-    summarizeEvents(featuredEventRows),
+  // Every event row the page could show, summarised in ONE pass — candidates
+  // and manual picks together — so adding a selection adds no query per event.
+  const allEventRows = [...new Map([...eventCandidateRows.flatMap(([, rows]) => rows), ...chosenEventRows].map((r) => [r.id, r])).values()];
+  const [eventSummaries, counts] = await Promise.all([
+    summarizeEvents(allEventRows),
     has('sportsGrid')
       ? Promise.all([
           prisma.article.groupBy({ by: ['sportSlug'], where: await publishedArticleWhere(), _count: { _all: true } }),
@@ -145,6 +194,15 @@ export async function getHomepageSections(
   };
 
   const sportName = new Map(sportRows.map((s) => [s.slug, s.name]));
+  // Summaries and edition rows, indexed once for every section to read.
+  const eventById = new Map(eventSummaries.map((e) => [e.id, e]));
+  const eventsForKey = new Map<string, EventSummary[]>(eventCandidateRows.map(([k, rows]) => [k, rows.map((r) => eventById.get(r.id)).filter((e): e is EventSummary => !!e)]));
+  const editionsForKey = new Map(editionCandidates);
+  const chosenEditionById = new Map(chosenEditionRows.map((r) => [r.id, r]));
+  const sportCounts = {
+    articles: new Map<string, number>((counts?.[0] ?? []).map((c) => [c.sportSlug, Number(c._count._all)])),
+    events: new Map<string, number>((counts?.[1] ?? []).map((c) => [c.sportSlug, Number(c._count._all)])),
+  };
   const out: ResolvedSection[] = [];
   for (const s of sections) {
     switch (s.type) {
@@ -174,16 +232,69 @@ export async function getHomepageSections(
         if (empty?.kind === 'message') out.push({ id: s.id, type: s.type, section: s, articles: [], total, emptyMessage: empty.text });
         break;
       }
-      case 'featuredEvents': { const events = featuredEvents.slice(0, s.count); if (events.length) out.push({ id: s.id, type: s.type, section: s, events }); break; }
+      case 'featuredEvents': {
+        const sel = s.selection;
+        const resolution = resolveEntities({
+          mode: sel?.mode ?? 'auto',
+          ids: sel?.eventIds ?? [],
+          // A chosen event is eligible only if it passed the same visibility gate.
+          eligible: new Map<string, EventSummary>(chosenEventRows.flatMap((r) => { const e = eventById.get(r.id); return e ? [[r.id, e] as [string, EventSummary]] : []; })),
+          automatic: eventsForKey.get(eventKey(sel)) ?? [],
+          limit: s.count,
+          exclude: sel?.exclude,
+          fallback: sel?.fallback,
+        });
+        diagnostics?.set(s.id, resolution.diagnostics);
+        if (resolution.hidden) break;
+        if (resolution.items.length) { out.push({ id: s.id, type: s.type, section: s, events: resolution.items }); break; }
+        const emptyEvents = sel?.emptyState;
+        if (emptyEvents?.kind === 'message') out.push({ id: s.id, type: s.type, section: s, events: [], emptyMessage: emptyEvents.text });
+        break;
+      }
       case 'sportsGrid': {
-        const [a, e] = counts!;
-        const ac = new Map<string, number>(a.map((c) => [c.sportSlug, Number(c._count._all)])), ec = new Map<string, number>(e.map((c) => [c.sportSlug, Number(c._count._all)]));
-        if (sportRows.length) out.push({ id: s.id, type: s.type, section: s, sports: sportRows.map((r) => ({ ...toSport(r), articleCount: ac.get(r.slug) || 0, eventCount: ec.get(r.slug) || 0 })) });
+        const sel: SportSelection | undefined = s.selection;
+        // Exclusions and "hide empty" are applied to the candidate pool first,
+        // so neither a manual pick nor an automatic one can bypass them.
+        const excluded = new Set(sel?.exclude ?? []);
+        const eligibleRows = sportRows.filter((r) => !excluded.has(r.slug) && !(sel?.hideEmpty && isEmptySport(r.slug, sportCounts)));
+        const ordered = sortSports(eligibleRows, sel?.sort ?? DEFAULT_SPORT_SORT, sportCounts);
+        const bySlug = new Map(ordered.map((r) => [r.slug, r]));
+        const resolution = resolveEntities({
+          mode: sel?.mode ?? 'auto',
+          // The grid selects by slug; the resolver keys on id, so the chosen
+          // slugs are mapped to their rows here and nowhere else.
+          ids: (sel?.sportSlugs ?? []).map((slug) => bySlug.get(slug)?.id ?? slug),
+          eligible: new Map(ordered.map((r) => [r.id, r])),
+          automatic: sel?.mode === 'manual' ? [] : ordered,
+          limit: sel?.limit ?? null,
+          fallback: sel?.mode === 'manual' ? 'leave_gap' : undefined,
+        });
+        diagnostics?.set(s.id, resolution.diagnostics);
+        const sports = resolution.items.map((r) => ({ ...toSport(r), articleCount: sportCounts.articles.get(r.slug) || 0, eventCount: sportCounts.events.get(r.slug) || 0 }));
+        if (sports.length) { out.push({ id: s.id, type: s.type, section: s, sports }); break; }
+        const emptySports = sel?.emptyState;
+        if (emptySports?.kind === 'message') out.push({ id: s.id, type: s.type, section: s, sports: [], emptyMessage: emptySports.text });
         break;
       }
       case 'upcomingEditions': {
-        const editions = upcomingRows.slice(0, s.count).map((ed) => ({ ...toEdition(ed), sportName: sportName.get(ed.sportSlug) || ed.sportSlug, url: editionPath(ed.sportSlug, ed.eventSlug, ed.year) }));
-        if (editions.length) out.push({ id: s.id, type: s.type, section: s, editions });
+        const sel: EditionSelection | undefined = s.selection;
+        const resolution = resolveEntities({
+          mode: sel?.mode ?? 'auto',
+          ids: sel?.editionIds ?? [],
+          // A chosen edition is eligible only if it is still upcoming and its
+          // event is still visible — the same gate the query applies.
+          eligible: chosenEditionById,
+          automatic: editionsForKey.get(editionKey(sel)) ?? [],
+          limit: s.count,
+          exclude: sel?.exclude,
+          fallback: sel?.fallback,
+        });
+        diagnostics?.set(s.id, resolution.diagnostics);
+        if (resolution.hidden) break;
+        const editions = resolution.items.map((ed) => ({ ...toEdition(ed), sportName: sportName.get(ed.sportSlug) || ed.sportSlug, url: editionPath(ed.sportSlug, ed.eventSlug, ed.year) }));
+        if (editions.length) { out.push({ id: s.id, type: s.type, section: s, editions }); break; }
+        const emptyEditions = sel?.emptyState;
+        if (emptyEditions?.kind === 'message') out.push({ id: s.id, type: s.type, section: s, editions: [], emptyMessage: emptyEditions.text });
         break;
       }
       case 'block': { const block = layout.blocks.find((b) => b.id === s.blockId && b.placements.includes('homepage')); if (block) out.push({ id: s.id, type: 'block', section: s, block }); break; }

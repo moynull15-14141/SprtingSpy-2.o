@@ -355,13 +355,138 @@ export const EVENT_HEADER_FIELDS = [...HEADER_FIELDS, 'viewAll'] as const;
 /** Section types with no header configuration: the banner and the two interior-owned types. */
 export const NO_HEADER_TYPES = ['intro', 'block', 'adSlot'] as const;
 
+
+// ── SS-DEV-03E: content selection for the non-article sections ─────────────
+//
+// Featured events, the sports grid and upcoming editions each gain ONE
+// optional `selection` field. Its shape is fixed by the section's type, so
+// there is one authoritative field per capability and no shared field name
+// means two different things.
+//
+// These selections deliberately do NOT reuse ArticleSource: an event is not an
+// article, and forcing three entity kinds through the article resolver would
+// couple them to article-only concepts (offsets, page-wide article
+// deduplication, reading policies). They do reuse the principles and the two
+// policy types that genuinely generalise — FallbackPolicy and
+// EmptyStatePolicy — so an editor meets the same vocabulary everywhere.
+//
+// Every field is optional and every default is the behaviour that existed
+// before this batch, so no stored document changes meaning.
+
+/** Which entities a section shows. `mixed` puts the chosen ones first, then fills. */
+export const SELECTION_MODES = ['auto', 'manual', 'mixed'] as const;
+export type SelectionMode = (typeof SELECTION_MODES)[number];
+
+/**
+ * Which events an automatic query may draw on.
+ *   featured  only events flagged Featured — the behaviour before this batch
+ *   all       every publicly visible event
+ */
+export const EVENT_SCOPES = ['featured', 'all'] as const;
+
+/**
+ * Event ordering. Every mode ends with a tie-break on id, so equal sort values
+ * never reorder between requests. `manual` keeps the editor's `eventIds` order
+ * and appends automatic fill in the default order; it adds no second field.
+ */
+export const EVENT_SORTS = ['featured', 'name_az', 'sport', 'recent_edition', 'manual'] as const;
+export type EventSort = (typeof EVENT_SORTS)[number];
+
+export interface EventSelection {
+  mode: SelectionMode;
+  /** Chosen events, by event id, in the order they should appear. */
+  eventIds?: string[];
+  /** Candidate pool for the automatic query. Absent means `featured`. */
+  scope?: (typeof EVENT_SCOPES)[number];
+  /** Narrow the automatic query to these sports, by slug. */
+  sports?: string[];
+  /** Narrow the automatic query to these groups (disciplines), by slug. */
+  groups?: string[];
+  /** Event ids never to show, whatever else selects them. */
+  exclude?: string[];
+  /** Absent means `featured`, the long-standing order. */
+  sort?: EventSort;
+  /** Replacement of unavailable manual picks. Absent means `backfill`. */
+  fallback?: FallbackPolicy;
+  /** What an empty section does. Absent means hide — the previous behaviour. */
+  emptyState?: EmptyStatePolicy;
+}
+
+/**
+ * Sport ordering.
+ *   curated       the Sports admin `order` column — the behaviour before this batch
+ *   name_az       alphabetical
+ *   most_articles by publicly eligible article count, then name
+ *   most_events   by publicly visible event count, then name
+ */
+export const SPORT_SORTS = ['curated', 'name_az', 'most_articles', 'most_events'] as const;
+export type SportSort = (typeof SPORT_SORTS)[number];
+
+export interface SportSelection {
+  /** The sports grid has no automatic fill to mix in, so it is auto or manual. */
+  mode: 'auto' | 'manual';
+  /** Chosen sports, by slug, in the order they should appear. */
+  sportSlugs?: string[];
+  /** Sport slugs never to show. */
+  exclude?: string[];
+  /** Absent means `curated`. */
+  sort?: SportSort;
+  /** 1-24 tiles. Absent means no limit — the previous behaviour. */
+  limit?: number;
+  /**
+   * Hide a sport with no publicly eligible articles AND no publicly visible
+   * events. Absent means false: every visible sport is shown, as before.
+   */
+  hideEmpty?: boolean;
+  /** What an empty section does. Absent means hide. */
+  emptyState?: EmptyStatePolicy;
+}
+
+/** Edition ordering. `soonest` is the long-standing order; `manual` keeps `editionIds` order. */
+export const EDITION_SORTS = ['soonest', 'latest', 'manual'] as const;
+export type EditionSort = (typeof EDITION_SORTS)[number];
+
+export interface EditionSelection {
+  mode: SelectionMode;
+  /** Chosen editions, by edition id, in the order they should appear. */
+  editionIds?: string[];
+  /** Narrow the automatic query to these sports, by slug. */
+  sports?: string[];
+  /** Narrow the automatic query to these events, by event slug. */
+  events?: string[];
+  /** Edition ids never to show. */
+  exclude?: string[];
+  /**
+   * Only editions starting within this many days, 1-730. Absent means no upper
+   * bound — the previous behaviour. Relative to today, so a configuration that
+   * uses it carries a cache time bucket.
+   */
+  withinDays?: number;
+  /** Absolute window on the edition start date, `YYYY-MM-DD`. */
+  fromDate?: string;
+  toDate?: string;
+  /** Absent means `soonest`. */
+  sort?: EditionSort;
+  /** Replacement of unavailable manual picks. Absent means `backfill`. */
+  fallback?: FallbackPolicy;
+  /** What an empty section does. Absent means hide. */
+  emptyState?: EmptyStatePolicy;
+}
+
+/** The selection field names each section type accepts. Mirrored by the validator. */
+export const EVENT_SELECTION_FIELDS = ['mode', 'eventIds', 'scope', 'sports', 'groups', 'exclude', 'sort', 'fallback', 'emptyState'] as const;
+export const SPORT_SELECTION_FIELDS = ['mode', 'sportSlugs', 'exclude', 'sort', 'limit', 'hideEmpty', 'emptyState'] as const;
+export const EDITION_SELECTION_FIELDS = ['mode', 'editionIds', 'sports', 'events', 'exclude', 'withinDays', 'fromDate', 'toDate', 'sort', 'fallback', 'emptyState'] as const;
+/** Section types that take a content selection of their own. */
+export const SELECTION_TYPES = ['featuredEvents', 'sportsGrid', 'upcomingEditions'] as const;
+
 export type HomeSection =
   | (SectionBase & { type: 'intro'; eyebrow: string; title: string; text: string; primaryCta: CtaLink | null; secondaryCta: CtaLink | null; appearance?: IntroAppearance; container?: SectionContainer; mobile?: SectionMobile })
   | (SectionBase & { type: 'featured'; label: string; source: ArticleSource; count: number; layout?: 'lead-grid' | 'grid'; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
   | (SectionBase & { type: 'articles'; eyebrow: string; title: string; layout: 'lead-grid' | 'grid' | 'list'; source: ArticleSource; count: number; moreLink: CtaLink | null; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
-  | (SectionBase & { type: 'featuredEvents'; eyebrow: string; title: string; count: number; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
-  | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
-  | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
+  | (SectionBase & { type: 'featuredEvents'; eyebrow: string; title: string; count: number; selection?: EventSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
+  | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string; selection?: SportSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
+  | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number; selection?: EditionSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
   | (SectionBase & { type: 'block'; blockId: string; container?: SectionContainer; mobile?: SectionMobile })
   | (SectionBase & { type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE' });
 

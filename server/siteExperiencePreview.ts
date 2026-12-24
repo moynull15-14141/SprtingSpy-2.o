@@ -28,6 +28,7 @@ import { checkDocument } from '../src/lib/siteExperience/validate';
 import type { HomepageConfig, SiteExperienceDocs } from '../src/lib/siteExperience/types';
 import { getHomepageSections, getSiteLayout } from './services/public/siteLayout';
 import type { SelectionDiagnostics } from './services/public/contentQuery';
+import type { EntityDiagnostics } from './services/public/entitySelection';
 import type { ArticleSummary } from './services/public/content';
 
 /** Only what a preview card shows. No body, no draft state, no private field. */
@@ -59,8 +60,29 @@ export interface PreviewSection {
   diagnostics?: SelectionDiagnostics;
 }
 
+/** SS-DEV-03E: one resolved event, sport or edition, for the preview list. */
+export interface PreviewItem {
+  id: string;
+  title: string;
+  detail?: string;
+}
+
+/** SS-DEV-03E: the preview of one non-article section's content selection. */
+export interface PreviewEntitySection {
+  id: string;
+  type: 'featuredEvents' | 'sportsGrid' | 'upcomingEditions';
+  heading: string;
+  state: PreviewState;
+  explanation: string;
+  items: PreviewItem[];
+  emptyMessage?: string;
+  diagnostics?: EntityDiagnostics;
+}
+
 export interface HomepagePreview {
   sections: PreviewSection[];
+  /** SS-DEV-03E: featured events, the sports grid and upcoming editions. */
+  contentSections: PreviewEntitySection[];
   resolvedAt: string;
 }
 
@@ -103,6 +125,34 @@ function explain(state: PreviewState, d: SelectionDiagnostics | undefined, hasMe
 }
 
 /**
+ * SS-DEV-03E: the same plain-language account for an entity section. The
+ * vocabulary is deliberately the article one, minus the concepts an entity
+ * selection does not have (strict filtering, page-wide deduplication).
+ */
+function explainEntities(state: PreviewState, d: EntityDiagnostics | undefined, noun: string, hasMessage: boolean): string {
+  if (state === 'disabled') return 'Hidden in the section list. A disabled section never renders, whatever its policies say.';
+  if (!d) return '';
+  const losses = [
+    d.unavailable && `${plural(d.unavailable, `chosen ${noun}`)} no longer eligible`,
+    d.excluded && `${plural(d.excluded, `chosen ${noun}`)} removed by an exclusion`,
+  ].filter(Boolean).join('; ');
+  const missing = d.missingIds.length ? ` Skipped: ${d.missingIds.slice(0, 5).join(', ')}${d.missingIds.length > 5 ? '…' : ''}.` : '';
+  if (state === 'hidden') {
+    return `Section hidden: it resolved ${d.finalCount} of the ${d.requestedCount} it asked for and its fallback policy is "hide the section".${losses ? ` ${losses}.` : ''}${missing}`;
+  }
+  if (state === 'empty') {
+    return `No ${noun} resolved.${losses ? ` ${losses}.` : ''}${missing} ${hasMessage ? 'The custom empty-state message renders in its place.' : 'With no empty-state message set, the section is left out of the page entirely.'}`;
+  }
+  const made = [
+    d.selectedManual && plural(d.selectedManual, `chosen ${noun}`),
+    d.automaticFill && plural(d.automaticFill, `automatic ${noun}`),
+    d.replacementBackfill && plural(d.replacementBackfill, 'replacement'),
+  ].filter(Boolean).join(' + ');
+  const short = d.finalCount < d.requestedCount ? ` Short of the ${d.requestedCount} requested.` : '';
+  return `${d.finalCount} of ${d.requestedCount} resolved${made ? ` (${made})` : ''}.${short}${losses ? ` ${losses}.` : ''}${missing}`;
+}
+
+/**
  * Resolves an unsaved homepage document and returns its article sections.
  *
  * Every article section of the document is reported, in document order, so the
@@ -120,7 +170,7 @@ export async function previewHomepage(document: unknown): Promise<{ error: strin
   const layout = await getSiteLayout({ preview: true });
   const docs: SiteExperienceDocs = { ...layout.docs, homepage };
 
-  const diagnostics = new Map<string, SelectionDiagnostics>();
+  const diagnostics = new Map<string, SelectionDiagnostics | EntityDiagnostics>();
   const resolved = await getHomepageSections(docs, layout, diagnostics);
   const rendered = new Map(resolved.filter((s) => s.type === 'featured' || s.type === 'articles').map((s) => [s.id, s]));
 
@@ -132,7 +182,7 @@ export async function previewHomepage(document: unknown): Promise<{ error: strin
       sections.push({ id: s.id, type: s.type, heading, state: 'disabled', explanation: explain('disabled', undefined, false), articles: [] });
       continue;
     }
-    const d = diagnostics.get(s.id);
+    const d = diagnostics.get(s.id) as SelectionDiagnostics | undefined;
     const out = rendered.get(s.id) as { articles: ArticleSummary[]; emptyMessage?: string } | undefined;
     const message = s.source.emptyState?.kind === 'message' ? s.source.emptyState.text : undefined;
     // `hidden` is the one state with no rendered entry at all; an empty section
@@ -147,5 +197,33 @@ export async function previewHomepage(document: unknown): Promise<{ error: strin
       ...(d ? { diagnostics: d } : {}),
     });
   }
-  return { error: null, preview: { sections, resolvedAt: new Date().toISOString() } };
+  // ── SS-DEV-03E: the three entity sections, in document order ──────────
+  const ENTITY_NOUN = { featuredEvents: 'event', sportsGrid: 'sport', upcomingEditions: 'edition' } as const;
+  const resolvedEntities = new Map(resolved.filter((r) => r.type === 'featuredEvents' || r.type === 'sportsGrid' || r.type === 'upcomingEditions').map((r) => [r.id, r]));
+  const contentSections: PreviewEntitySection[] = [];
+  for (const s of homepage.sections) {
+    if (s.type !== 'featuredEvents' && s.type !== 'sportsGrid' && s.type !== 'upcomingEditions') continue;
+    const noun = ENTITY_NOUN[s.type];
+    if (!s.enabled) {
+      contentSections.push({ id: s.id, type: s.type, heading: s.title, state: 'disabled', explanation: explainEntities('disabled', undefined, noun, false), items: [] });
+      continue;
+    }
+    const d = diagnostics.get(s.id) as EntityDiagnostics | undefined;
+    const out = resolvedEntities.get(s.id);
+    const items: PreviewItem[] = !out ? []
+      : out.type === 'featuredEvents' ? out.events.map((e) => ({ id: e.id, title: e.name, detail: e.sportName }))
+      : out.type === 'sportsGrid' ? out.sports.map((x) => ({ id: x.id, title: x.name, detail: `${x.articleCount} article(s) · ${x.eventCount} event(s)` }))
+      : out.editions.map((ed) => ({ id: ed.id, title: ed.title, detail: `${ed.sportName}${ed.startDate ? ` · ${ed.startDate}` : ''}` }));
+    const message = s.selection?.emptyState?.kind === 'message' ? s.selection.emptyState.text : undefined;
+    const state: PreviewState = !out ? (d?.outcome.state === 'hidden' ? 'hidden' : 'empty') : items.length ? 'rendered' : 'empty';
+    contentSections.push({
+      id: s.id, type: s.type, heading: s.title, state,
+      explanation: explainEntities(state, d, noun, !!message),
+      items,
+      ...(state === 'empty' && message ? { emptyMessage: message } : {}),
+      ...(d ? { diagnostics: d } : {}),
+    });
+  }
+
+  return { error: null, preview: { sections, contentSections, resolvedAt: new Date().toISOString() } };
 }
