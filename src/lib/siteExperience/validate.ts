@@ -9,6 +9,8 @@ import {
   BLOCK_PLACEMENTS, SOCIAL_PLATFORMS, INTRO_STYLES, type IntroAppearance, type AnnouncementsConfig, type ArticleSource, type AutoSource, type BlocksConfig, type CtaLink, type SourceExclusions, type SourceFilters, SOURCE_SORTS, DEDUPE_POLICIES, FALLBACK_POLICIES, MANUAL_FILTERING, type EmptyStatePolicy,
   type FooterConfig, type HomeSection, type HomepageConfig, type NavigationConfig, type SiteArea, type SiteExperienceDocs,
   type SectionContainer, CONTAINER_WIDTHS, CONTAINER_ALIGNMENTS, CONTAINER_SPACES, CONTAINER_PADDINGS, CONTAINER_BORDERS, CONTAINER_RADII, CONTAINER_SHADOWS, INTRO_CONTAINER_FIELDS, NO_CONTAINER_TYPES,
+  type SectionHeaderConfig, HEADER_LAYOUTS, HEADER_SIZES, HEADER_FONTS, HEADER_ALIGNMENTS, HEADER_TEXT_ROLES, HEADER_ACCENT_ROLES,
+  FEATURED_HEADER_FIELDS, ARTICLES_HEADER_FIELDS, EVENT_HEADER_FIELDS, NO_HEADER_TYPES,
 } from './types';
 import { validateSafeUrl } from '../../../server/validation';
 
@@ -260,6 +262,43 @@ function sectionContainer(v: unknown, path: string, allowed: readonly (keyof Sec
 }
 const CONTAINER_FIELDS = ['width', 'align', 'spaceAbove', 'spaceBelow', 'padding', 'border', 'radius', 'shadow'] as const;
 
+/**
+ * SS-DEV-03C: the shared section header. Optional throughout, like the
+ * container, and narrowed per section type: a featured section shows a label
+ * rather than a heading (so size and family do not apply), an article section
+ * keeps `moreLink` as its view-all and adds the two lead-grid fields, and the
+ * banner, global blocks and ad placements take no header at all.
+ *
+ * `viewAll` and `archiveCta` go through the same cta() validation as every
+ * other site link, so an unsafe destination is rejected here too. Text stays
+ * plain: text() rejects markup and control characters.
+ */
+function sectionHeader(v: unknown, path: string, allowed: readonly (keyof SectionHeaderConfig)[]): SectionHeaderConfig {
+  const o = objOpt(v, path, [], allowed as unknown as string[]);
+  const has = (key: keyof SectionHeaderConfig) => Object.hasOwn(o, key);
+  const enumField = <K extends keyof SectionHeaderConfig>(key: K, values: readonly string[]) =>
+    (has(key) ? { [key]: oneOf(o[key], `${path}.${key}`, values) } : {}) as Partial<SectionHeaderConfig>;
+  return {
+    ...enumField('layout', HEADER_LAYOUTS),
+    ...enumField('size', HEADER_SIZES),
+    ...enumField('font', HEADER_FONTS),
+    ...enumField('align', HEADER_ALIGNMENTS),
+    ...enumField('textRole', HEADER_TEXT_ROLES),
+    ...enumField('accentRole', HEADER_ACCENT_ROLES),
+    ...(has('showEyebrow') ? { showEyebrow: bool(o.showEyebrow, `${path}.showEyebrow`) } : {}),
+    ...(has('divider') ? { divider: bool(o.divider, `${path}.divider`) } : {}),
+    ...(has('description') ? { description: text(o.description, `${path}.description`, 200) } : {}),
+    ...(has('sidebarHeading') ? { sidebarHeading: text(o.sidebarHeading, `${path}.sidebarHeading`, 80) } : {}),
+    ...(has('viewAll') ? { viewAll: cta(o.viewAll, `${path}.viewAll`) } : {}),
+    ...(has('archiveCta') ? { archiveCta: cta(o.archiveCta, `${path}.archiveCta`) } : {}),
+  };
+}
+function headerFieldsFor(type: HomeSection['type']): readonly (keyof SectionHeaderConfig)[] {
+  if (type === 'featured') return FEATURED_HEADER_FIELDS;
+  if (type === 'articles') return ARTICLES_HEADER_FIELDS;
+  return EVENT_HEADER_FIELDS;
+}
+
 function section(v: unknown, path: string): HomeSection {
   const type = oneOf((v as Obj | null)?.type, `${path}.type`, ['intro', 'featured', 'articles', 'featuredEvents', 'sportsGrid', 'upcomingEditions', 'block', 'adSlot'] as const);
   // `container` is optional everywhere it is supported: only accepted as a key when the stored
@@ -267,10 +306,15 @@ function section(v: unknown, path: string): HomeSection {
   const hasContainer = !!v && typeof v === 'object' && Object.hasOwn(v as Obj, 'container');
   const containerFields: readonly (keyof SectionContainer)[] = type === 'intro' ? INTRO_CONTAINER_FIELDS : CONTAINER_FIELDS;
   const containerKey = hasContainer && !(NO_CONTAINER_TYPES as readonly string[]).includes(type) ? ['container'] : [];
+  // Same contract for `header`: accepted as a key only where it is supported
+  // and only when the stored document carries it.
+  const hasHeader = !!v && typeof v === 'object' && Object.hasOwn(v as Obj, 'header');
+  const headerKey = hasHeader && !(NO_HEADER_TYPES as readonly string[]).includes(type) ? ['header'] : [];
   const base = (keys: string[]) => {
-    const o = obj(v, path, ['id', 'type', 'enabled', ...keys, ...containerKey]);
+    const o = obj(v, path, ['id', 'type', 'enabled', ...keys, ...containerKey, ...headerKey]);
     const container = containerKey.length ? { container: sectionContainer(o.container, `${path}.container`, containerFields) } : {};
-    return { o, id: id(o.id, `${path}.id`), enabled: bool(o.enabled, `${path}.enabled`), ...container };
+    const header = headerKey.length ? { header: sectionHeader(o.header, `${path}.header`, headerFieldsFor(type)) } : {};
+    return { o, id: id(o.id, `${path}.id`), enabled: bool(o.enabled, `${path}.enabled`), ...container, ...header };
   };
   switch (type) {
     case 'intro': { const legacy = !Object.hasOwn(v as Obj, 'appearance'); const { o, ...b } = base(['eyebrow', 'title', 'text', 'primaryCta', 'secondaryCta', ...(legacy ? [] : ['appearance'])]); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 120), title: text(o.title, `${path}.title`, 200, true), text: text(o.text, `${path}.text`, 600), primaryCta: cta(o.primaryCta, `${path}.primaryCta`), secondaryCta: cta(o.secondaryCta, `${path}.secondaryCta`), ...(legacy ? {} : { appearance: introAppearance(o.appearance, `${path}.appearance`) }) }; }

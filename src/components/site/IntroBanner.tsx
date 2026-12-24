@@ -31,7 +31,10 @@ export function IntroBanner({ section: s, image, firstHeading = false, atTop = f
   const cta = (link: NonNullable<typeof s.primaryCta>, secondary = false) => preview
     ? <span className={secondary ? styles.secondary : styles.primary}>{link.label}</span>
     : <SiteLink href={link.href} className={secondary ? styles.secondary : styles.primary}>{link.label}</SiteLink>;
-  return <section data-section={s.id} data-intro-style={a.style} data-height={a.height} data-text-size={a.textSize}
+  const headingId = `${s.id}-heading`;
+  // SS-DEV-03C: the banner section had no accessible name. It is named by its own
+  // heading, which keeps the existing h1/h2/h3 hierarchy untouched.
+  return <section data-section={s.id} aria-labelledby={headingId} data-intro-style={a.style} data-height={a.height} data-text-size={a.textSize}
     data-align={a.align} data-vertical={a.vertical} data-width={a.width} data-device={mobilePreview ? 'mobile' : undefined}
     data-banner-width={full ? 'full' : undefined} data-at-top={full && atTop && !preview ? 'true' : undefined}
     data-preview={preview ? 'true' : undefined}
@@ -42,7 +45,7 @@ export function IntroBanner({ section: s, image, firstHeading = false, atTop = f
     <div className={styles.treatment} aria-hidden="true" />
     <div className={styles.content}>
       {s.eyebrow && <div className={styles.eyebrow}><span>{lead}</span>{rest.length > 0 && <><span aria-hidden="true"> · </span><span className={styles.secondaryEyebrow}>{rest.join(' · ')}</span></>}</div>}
-      <Heading className={styles.heading}>{s.title}</Heading>
+      <Heading id={headingId} className={styles.heading}>{s.title}</Heading>
       {s.text && <p className={styles.text}>{s.text}</p>}
       {(s.primaryCta || s.secondaryCta) && <div className={styles.actions}>{s.primaryCta && cta(s.primaryCta)}{s.secondaryCta && cta(s.secondaryCta, true)}</div>}
     </div>

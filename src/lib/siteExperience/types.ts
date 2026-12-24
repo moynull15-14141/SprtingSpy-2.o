@@ -210,13 +210,64 @@ export const INTRO_CONTAINER_FIELDS = ['spaceAbove', 'spaceBelow'] as const;
 /** Section types with no container configuration at all (they render no <section> of their own). */
 export const NO_CONTAINER_TYPES = ['block', 'adSlot'] as const;
 
+/* ── SS-DEV-03C: shared section header ─────────────────────────────────────
+ * The eyebrow, heading, description and view-all link above a section's
+ * content. Stored under `header`, beside `container`, with no field in both:
+ * `container.align` aligns the section's content, `header.align` aligns the
+ * header alone, and cards are never affected by either.
+ *
+ * As with the container, every field is optional and an absent field means
+ * "whatever this section already does", including the labels and links that
+ * used to be hardcoded in the renderer. Values are enumerated or plain text;
+ * links go through the same CtaLink validation as every other site link. */
+export const HEADER_LAYOUTS = ['classic', 'accent', 'centered', 'minimal'] as const;
+export const HEADER_SIZES = ['sm', 'md', 'lg'] as const;
+/** Only families with an existing font token; --font-mono is for tabular data and is not offered. */
+export const HEADER_FONTS = ['serif', 'sans', 'display'] as const;
+/** `inherit` follows container.align; the others override it for the header only. */
+export const HEADER_ALIGNMENTS = ['inherit', 'left', 'center'] as const;
+export const HEADER_TEXT_ROLES = ['default', 'muted', 'strong'] as const;
+export const HEADER_ACCENT_ROLES = ['amber', 'neutral'] as const;
+export interface SectionHeaderConfig {
+  layout?: (typeof HEADER_LAYOUTS)[number];
+  size?: (typeof HEADER_SIZES)[number];
+  font?: (typeof HEADER_FONTS)[number];
+  align?: (typeof HEADER_ALIGNMENTS)[number];
+  showEyebrow?: boolean;
+  /** Plain text under the heading. Upcoming editions shows it beside the heading, as it does today. */
+  description?: string;
+  divider?: boolean;
+  textRole?: (typeof HEADER_TEXT_ROLES)[number];
+  accentRole?: (typeof HEADER_ACCENT_ROLES)[number];
+  /**
+   * The view-all link. Absent keeps whatever the section does today (a link
+   * for featured events and the sports grid, nothing elsewhere); null hides
+   * it; a link replaces the label and destination. Article sections keep
+   * using `moreLink` and do not accept this field.
+   */
+  viewAll?: CtaLink | null;
+  /** Article lead-grid only: the sidebar panel heading. */
+  sidebarHeading?: string;
+  /** Article lead-grid only: the sidebar archive button. Null hides it. */
+  archiveCta?: CtaLink | null;
+}
+/** Header fields common to every section type that renders a header. */
+export const HEADER_FIELDS = ['layout', 'size', 'font', 'align', 'showEyebrow', 'description', 'divider', 'textRole', 'accentRole'] as const;
+/** A featured section shows a label, not a heading, so heading size and family do not apply. */
+export const FEATURED_HEADER_FIELDS = ['layout', 'align', 'showEyebrow', 'description', 'divider', 'textRole', 'accentRole', 'viewAll'] as const;
+/** Article sections own their view-all through `moreLink`; the lead-grid layout adds two more. */
+export const ARTICLES_HEADER_FIELDS = [...HEADER_FIELDS, 'sidebarHeading', 'archiveCta'] as const;
+export const EVENT_HEADER_FIELDS = [...HEADER_FIELDS, 'viewAll'] as const;
+/** Section types with no header configuration: the banner and the two interior-owned types. */
+export const NO_HEADER_TYPES = ['intro', 'block', 'adSlot'] as const;
+
 export type HomeSection =
   | (SectionBase & { type: 'intro'; eyebrow: string; title: string; text: string; primaryCta: CtaLink | null; secondaryCta: CtaLink | null; appearance?: IntroAppearance; container?: SectionContainer })
-  | (SectionBase & { type: 'featured'; label: string; source: ArticleSource; count: number; layout?: 'lead-grid' | 'grid'; container?: SectionContainer })
-  | (SectionBase & { type: 'articles'; eyebrow: string; title: string; layout: 'lead-grid' | 'grid' | 'list'; source: ArticleSource; count: number; moreLink: CtaLink | null; container?: SectionContainer })
-  | (SectionBase & { type: 'featuredEvents'; eyebrow: string; title: string; count: number; container?: SectionContainer })
-  | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string; container?: SectionContainer })
-  | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number; container?: SectionContainer })
+  | (SectionBase & { type: 'featured'; label: string; source: ArticleSource; count: number; layout?: 'lead-grid' | 'grid'; container?: SectionContainer; header?: SectionHeaderConfig })
+  | (SectionBase & { type: 'articles'; eyebrow: string; title: string; layout: 'lead-grid' | 'grid' | 'list'; source: ArticleSource; count: number; moreLink: CtaLink | null; container?: SectionContainer; header?: SectionHeaderConfig })
+  | (SectionBase & { type: 'featuredEvents'; eyebrow: string; title: string; count: number; container?: SectionContainer; header?: SectionHeaderConfig })
+  | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string; container?: SectionContainer; header?: SectionHeaderConfig })
+  | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number; container?: SectionContainer; header?: SectionHeaderConfig })
   | (SectionBase & { type: 'block'; blockId: string })
   | (SectionBase & { type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE' });
 

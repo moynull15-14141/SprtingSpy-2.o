@@ -1,0 +1,117 @@
+/**
+ * SS-DEV-03C — the shared homepage section header.
+ *
+ * Moved out of HomePage.tsx and given optional, validated configuration. With
+ * no `header` configuration it emits exactly the markup the renderer wrote
+ * before: the same wrapper classes, the same eyebrow span, the same
+ * `<h2 id="{id}-heading">`, the same view-all link, and no extra class or
+ * attribute. Configuration adds `data-*` attributes matched by
+ * SectionHeader.module.css, plus the element hooks those rules target.
+ *
+ * Three shapes, matching what the homepage already had:
+ *   standard — articles, featured events, sports grid
+ *   panel    — upcoming editions, whose description sits beside the heading
+ *   label    — featured, which shows a label and no heading
+ */
+
+import React from 'react';
+import type { CtaLink, SectionHeaderConfig } from '../../lib/siteExperience/types';
+import { SiteLink } from './SiteLink';
+import styles from './SectionHeader.module.css';
+
+export const eyebrowClass = 'text-xs uppercase tracking-wider font-bold text-amber-700 dark:text-amber-500';
+export const titleClass = 'font-serif text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100';
+const panelTitleClass = 'font-serif text-2xl font-bold text-stone-900 dark:text-stone-100';
+const linkClass = 'text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline cursor-pointer';
+const descriptionClass = 'mt-2 text-sm text-stone-600 dark:text-stone-400';
+const panelDescriptionClass = 'text-xs text-stone-600 dark:text-stone-400';
+const standardWrapper = 'flex items-end justify-between mb-6 pb-2 border-b border-stone-200 dark:border-stone-800';
+const panelWrapper = 'flex flex-col sm:flex-row sm:items-end justify-between mb-6 pb-2 border-b border-stone-200 dark:border-stone-800 gap-2';
+
+export type HeaderVariant = 'standard' | 'panel' | 'label';
+
+/** True when a header object actually asks for something. `{}` is treated as absent. */
+export const hasHeader = (h?: SectionHeaderConfig): boolean => !!h && Object.keys(h).length > 0;
+
+/**
+ * The data-* attributes a configured header carries. `align` is emitted only
+ * when it overrides the container: `inherit` deliberately emits nothing so the
+ * container's alignment cascades.
+ */
+function headerAttributes(h?: SectionHeaderConfig) {
+  if (!hasHeader(h)) return {};
+  const align = h!.align === 'inherit' ? undefined : h!.align;
+  return {
+    'data-layout': h!.layout,
+    'data-size': h!.size,
+    'data-font': h!.font,
+    'data-align': align,
+    'data-text-role': h!.textRole,
+    'data-accent-role': h!.accentRole,
+    'data-divider': h!.divider === undefined ? undefined : h!.divider ? 'on' : 'off',
+  };
+}
+
+export function SectionHeader({ id, eyebrow, title, link, config, variant = 'standard', description = '' }: {
+  id: string;
+  eyebrow: string;
+  title: string;
+  link?: CtaLink | null;
+  config?: SectionHeaderConfig;
+  variant?: HeaderVariant;
+  description?: string;
+}) {
+  const active = hasHeader(config);
+  const attrs = headerAttributes(config);
+  const showEyebrow = config?.showEyebrow !== false && !!eyebrow;
+  const cx = (base: string, hook?: string) => (active && hook ? `${base} ${hook}` : base);
+  // An inactive header must emit no class attribute at all on the inner group:
+  // className="" is not the same markup as no attribute.
+  const group = active ? styles.headGroup : undefined;
+
+  const eyebrowEl = showEyebrow ? <span className={cx(eyebrowClass, styles.eyebrow)}>{eyebrow}</span> : null;
+  const linkEl = link
+    ? <SiteLink href={link.href} className={cx(linkClass, styles.link)}>{link.label} &rarr;</SiteLink>
+    : null;
+
+  if (variant === 'label') {
+    // A featured section's label, unchanged when nothing else is configured.
+    if (!active && !description && !link) {
+      return eyebrow ? <p className={`${eyebrowClass} mb-3`}>{eyebrow}</p> : null;
+    }
+    return (
+      <div className={cx('flex items-end justify-between mb-3', styles.header)} {...attrs}>
+        <div className={group}>
+          {showEyebrow && <p className={cx(eyebrowClass, styles.eyebrow)}>{eyebrow}</p>}
+          {description && <p className={descriptionClass}>{description}</p>}
+        </div>
+        {linkEl}
+      </div>
+    );
+  }
+
+  if (variant === 'panel') {
+    // Upcoming editions: the description sits beside the heading, as it always has.
+    return (
+      <div className={cx(panelWrapper, styles.header)} {...attrs}>
+        <div className={group}>
+          {eyebrowEl}
+          <h2 id={`${id}-heading`} className={cx(panelTitleClass, styles.title)}>{title}</h2>
+        </div>
+        {description && <span className={panelDescriptionClass}>{description}</span>}
+        {linkEl}
+      </div>
+    );
+  }
+
+  return (
+    <div className={cx(standardWrapper, styles.header)} {...attrs}>
+      <div className={group}>
+        {eyebrowEl}
+        <h2 id={`${id}-heading`} className={cx(titleClass, styles.title)}>{title}</h2>
+        {description && <p className={descriptionClass}>{description}</p>}
+      </div>
+      {linkEl}
+    </div>
+  );
+}

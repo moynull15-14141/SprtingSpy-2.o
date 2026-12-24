@@ -111,7 +111,9 @@
     "test:layout-cache": "tsx server/scripts/verify-layout-cache.ts",
     "test:data-fetcher-integration": "tsx server/scripts/verify-data-fetcher-integration.ts",
     "test:section-appearance": "tsx server/scripts/verify-section-appearance.ts",
-    "test:section-appearance-browser": "tsx server/scripts/verify-section-appearance-browser.ts"
+    "test:section-appearance-browser": "tsx server/scripts/verify-section-appearance-browser.ts",
+    "test:section-header": "tsx server/scripts/verify-section-header.ts",
+    "test:section-header-browser": "tsx server/scripts/verify-section-header-browser.ts"
   },
   "dependencies": {
     "@ffprobe-installer/ffprobe": "^2.1.2",

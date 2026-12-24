@@ -1,0 +1,74 @@
+/**
+ * SS-DEV-03C — shared homepage section header.
+ *
+ * Every rule is selected by a data-* attribute whose value comes from a
+ * validated enum (src/lib/siteExperience/types.ts). The header's base look
+ * still comes from the Tailwind classes the renderer has always written; this
+ * file only overrides what an editor has explicitly configured, and each rule
+ * is specific enough (a class plus an attribute, or more) to beat a single
+ * Tailwind utility. Light and dark values are declared together, so no
+ * configuration can produce a light-only colour.
+ */
+
+/* Applied only when a section actually has header configuration, so an
+   unconfigured header keeps its original markup with no extra class. */
+.header { min-width: 0; }
+
+/* ── Divider ───────────────────────────────────────────────────────────── */
+.header[data-divider='off'] { border-bottom-width: 0; padding-bottom: 0; }
+.header[data-divider='on'] { border-bottom: 1px solid #e7e5e4; padding-bottom: 0.5rem; }
+:global(.dark) .header[data-divider='on'] { border-bottom-color: #292524; }
+
+/* ── Heading size ──────────────────────────────────────────────────────── */
+.header[data-size='sm'] .title { font-size: 1.25rem; }
+.header[data-size='md'] .title { font-size: 1.5rem; }
+.header[data-size='lg'] .title { font-size: 1.875rem; }
+@media (min-width: 640px) {
+  .header[data-size='sm'] .title { font-size: 1.5rem; }
+  .header[data-size='md'] .title { font-size: 1.875rem; }
+  .header[data-size='lg'] .title { font-size: 2.5rem; }
+}
+
+/* ── Heading family ────────────────────────────────────────────────────── */
+.header[data-font='serif'] .title { font-family: var(--font-serif), Georgia, serif; }
+.header[data-font='sans'] .title { font-family: var(--font-sans), system-ui, sans-serif; }
+.header[data-font='display'] .title { font-family: var(--font-display), var(--font-serif), Georgia, serif; }
+
+/* ── Alignment ─────────────────────────────────────────────────────────────
+ * Precedence: an absent or `inherit` alignment emits no attribute, so the
+ * section container's alignment cascades. `left` and `center` emit the
+ * attribute and win over the container for the header only. Cards are never
+ * touched — SectionShell resets alignment on article and anchor elements. */
+.header[data-align='center'] { flex-direction: column; align-items: center; text-align: center; }
+.header[data-align='left'] { text-align: left; }
+.header[data-align='center'] .headGroup { align-items: center; }
+
+/* ── Layout variants ───────────────────────────────────────────────────────
+ * `classic` is the default and emits no rule. */
+.header[data-layout='accent'] { border-top: 3px solid #b45309; padding-top: 0.75rem; }
+:global(.dark) .header[data-layout='accent'] { border-top-color: #fbbf24; }
+.header[data-layout='centered'] { flex-direction: column; align-items: center; text-align: center; gap: 0.5rem; }
+.header[data-layout='minimal'] { border-bottom-width: 0; padding-bottom: 0; margin-bottom: 1rem; }
+.header[data-layout='minimal'] .title { font-weight: 500; }
+/* An explicit divider still wins over a layout that would remove it. */
+.header[data-layout='minimal'][data-divider='on'] { border-bottom: 1px solid #e7e5e4; padding-bottom: 0.5rem; }
+:global(.dark) .header[data-layout='minimal'][data-divider='on'] { border-bottom-color: #292524; }
+
+/* ── Text role ─────────────────────────────────────────────────────────── */
+.header[data-text-role='default'] .title { color: #1c1917; }
+.header[data-text-role='muted'] .title { color: #57534e; }
+.header[data-text-role='strong'] .title { color: #0c0a09; }
+:global(.dark) .header[data-text-role='default'] .title { color: #f5f5f4; }
+:global(.dark) .header[data-text-role='muted'] .title { color: #a8a29e; }
+:global(.dark) .header[data-text-role='strong'] .title { color: #ffffff; }
+
+/* ── Accent role: the eyebrow and the view-all link ────────────────────── */
+.header[data-accent-role='amber'] .eyebrow, .header[data-accent-role='amber'] .link { color: #b45309; }
+.header[data-accent-role='neutral'] .eyebrow, .header[data-accent-role='neutral'] .link { color: #57534e; }
+:global(.dark) .header[data-accent-role='amber'] .eyebrow { color: #f59e0b; }
+:global(.dark) .header[data-accent-role='amber'] .link { color: #fbbf24; }
+:global(.dark) .header[data-accent-role='neutral'] .eyebrow, :global(.dark) .header[data-accent-role='neutral'] .link { color: #a8a29e; }
+
+/* Hooks the rules above target. They carry no appearance of their own, so
+   adding them to the markup changes nothing until something is configured. */
+.title, .eyebrow, .link, .headGroup { min-width: 0; }

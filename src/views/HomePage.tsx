@@ -19,30 +19,13 @@ import { GlobalBlock } from '../components/site/GlobalBlocks';
 import { SiteLink } from '../components/site/SiteLink';
 import { IntroBanner } from '../components/site/IntroBanner';
 import { SectionShell } from '../components/site/SectionShell';
+import { SectionHeader, eyebrowClass } from '../components/site/SectionHeader';
 import { BRANDING } from '../config/branding';
 import { absoluteUrl } from '../lib/paths';
 import type { ResolvedSection } from '../../server/services/public/siteLayout';
 import type { HomeSection } from '../lib/siteExperience/types';
 import { HOMEPAGE_H1 } from '../lib/siteExperience/defaults';
-
-const eyebrowClass = 'text-xs uppercase tracking-wider font-bold text-amber-700 dark:text-amber-500';
-const titleClass = 'font-serif text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100';
-
-function SectionHeader({ id, eyebrow, title, link }: { id: string; eyebrow: string; title: string; link?: { label: string; href: string } | null }) {
-  return (
-    <div className="flex items-end justify-between mb-6 pb-2 border-b border-stone-200 dark:border-stone-800">
-      <div>
-        {eyebrow && <span className={eyebrowClass}>{eyebrow}</span>}
-        <h2 id={`${id}-heading`} className={titleClass}>{title}</h2>
-      </div>
-      {link && (
-        <SiteLink href={link.href} className="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline cursor-pointer">
-          {link.label} &rarr;
-        </SiteLink>
-      )}
-    </div>
-  );
-}
+import { DEFAULT_ARCHIVE_LABEL, DEFAULT_SIDEBAR_HEADING, resolveDescription, resolveViewAll } from '../lib/siteExperience/header';
 
 function Section({ section, firstHeading, atTop }: { section: ResolvedSection; firstHeading: boolean; atTop: boolean }) {
   // SS-DEV-02E: an article section reaches the renderer with no articles only
@@ -75,7 +58,8 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
       const [lead, ...others] = section.articles;
       return (
         <SectionShell id={s.id} container={s.container} label={s.label || 'Featured stories'}>
-          {s.label && <p className={`${eyebrowClass} mb-3`}>{s.label}</p>}
+          <SectionHeader id={s.id} eyebrow={s.label} title="" variant="label" config={s.header}
+            description={resolveDescription(s.type, s.header)} link={resolveViewAll(s.type, s.header)} />
           {s.layout === 'grid' ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">{section.articles.map((a) => <ArticleCard key={a.id} article={a} variant="standard" />)}</div> : <>
           <div className="mb-6"><ArticleCard article={lead} variant="lead" /></div>
           {others.length > 0 && (
@@ -94,9 +78,15 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
       if (s.layout === 'lead-grid') {
         const [leadArticle, ...rest] = section.articles;
         const secondary = rest.slice(0, 3), compact = rest.slice(3);
+        // The sidebar archive button: a configured link wins, null hides it, and with no
+        // configuration it stays exactly as before — shown only when moreLink is set.
+        const archive = s.header && Object.hasOwn(s.header, 'archiveCta')
+          ? s.header.archiveCta ?? null
+          : s.moreLink && { label: DEFAULT_ARCHIVE_LABEL, href: s.moreLink.href };
         return (
           <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`}>
-            <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={link} />
+            <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={link} config={s.header}
+              description={resolveDescription(s.type, s.header)} />
             {leadArticle && <div className="mb-8"><ArticleCard article={leadArticle} variant="lead" /></div>}
             {rest.length > 0 && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -104,15 +94,15 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
                   {secondary.map((a) => <ArticleCard key={a.id} article={a} variant="standard" />)}
                 </div>
                 <div className="lg:col-span-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] p-5">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-stone-900 dark:text-stone-200 mb-4 pb-2 border-b border-stone-100 dark:border-stone-800">Quick Editorial Reference</h3>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-stone-900 dark:text-stone-200 mb-4 pb-2 border-b border-stone-100 dark:border-stone-800">{s.header?.sidebarHeading ?? DEFAULT_SIDEBAR_HEADING}</h3>
                   <div className="divide-y divide-stone-100 dark:divide-stone-800/80">
                     {compact.length > 0
                       ? compact.map((a) => <ArticleCard key={a.id} article={a} variant="compact" />)
                       : <p className="text-xs text-stone-500 py-3 dark:text-stone-400">Explore additional sport sections below.</p>}
                   </div>
-                  {s.moreLink && (
-                    <SiteLink href={s.moreLink.href} className="block w-full mt-4 py-2 text-xs font-semibold text-center text-stone-700 dark:text-stone-300 hover:text-amber-600 dark:hover:text-amber-400 border border-stone-200 dark:border-stone-800 rounded-lg hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors">
-                      Browse Full Editorial Archive &rarr;
+                  {archive && (
+                    <SiteLink href={archive.href} className="block w-full mt-4 py-2 text-xs font-semibold text-center text-stone-700 dark:text-stone-300 hover:text-amber-600 dark:hover:text-amber-400 border border-stone-200 dark:border-stone-800 rounded-lg hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors">
+                      {archive.label} &rarr;
                     </SiteLink>
                   )}
                 </div>
@@ -123,7 +113,8 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
       }
       return (
         <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`}>
-          <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={link} />
+          <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={link} config={s.header}
+            description={resolveDescription(s.type, s.header)} />
           {s.layout === 'grid' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {section.articles.map((a) => <ArticleCard key={a.id} article={a} variant="standard" />)}
@@ -141,7 +132,8 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
       const s = section.section;
       return (
         <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`}>
-          <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={{ label: 'All Permanent Events', href: '/events/' }} />
+          <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={resolveViewAll(s.type, s.header)} config={s.header}
+            description={resolveDescription(s.type, s.header)} />
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             {section.events.map((evt) => <EventCard key={evt.id} event={evt} />)}
           </div>
@@ -153,7 +145,8 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
       const s = section.section;
       return (
         <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`}>
-          <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={{ label: 'Full Sports Directory', href: '/sports/' }} />
+          <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={resolveViewAll(s.type, s.header)} config={s.header}
+            description={resolveDescription(s.type, s.header)} />
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
             {section.sports.map((sp) => <SportTile key={sp.id} sport={sp} />)}
           </div>
@@ -165,13 +158,8 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
       const s = section.section;
       return (
         <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`} className="rounded-2xl bg-stone-100 dark:bg-stone-900/60 p-6 sm:p-8 border border-stone-200 dark:border-stone-800">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-6 pb-2 border-b border-stone-200 dark:border-stone-800 gap-2">
-            <div>
-              {s.eyebrow && <span className={eyebrowClass}>{s.eyebrow}</span>}
-              <h2 id={`${s.id}-heading`} className="font-serif text-2xl font-bold text-stone-900 dark:text-stone-100">{s.title}</h2>
-            </div>
-            <span className="text-xs text-stone-600 dark:text-stone-400">Official tournament dates & session matrices</span>
-          </div>
+          <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} variant="panel" config={s.header}
+            description={resolveDescription(s.type, s.header)} link={resolveViewAll(s.type, s.header)} />
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {section.editions.map((ed) => <UpcomingEditionCard key={ed.id} edition={ed} />)}
           </div>
