@@ -25,6 +25,7 @@ import { useApp } from '../../../context/AppContext';
 import { Button } from '../../ui/Button';
 import type { HomepageConfig } from '../../../lib/siteExperience/types';
 import type { HomepagePreview, PreviewEntitySection, PreviewSection } from '../../../../server/siteExperiencePreview';
+import { contentIdentity } from '../../../lib/siteExperience/previewIdentity';
 import { Pill } from './fields';
 
 const STATE_TONE = { rendered: 'emerald', empty: 'amber', hidden: 'stone', disabled: 'stone' } as const;
@@ -62,7 +63,10 @@ function Diagnostics({ s }: { s: PreviewSection }) {
  * SS-DEV-03E content preview: both read the same resolved document, so they
  * must not each post their own and disagree about what the page would do.
  */
-function useHomepagePreview(document: HomepageConfig) {
+export function useHomepagePreview(document: HomepageConfig, options: { eager?: boolean } = {}) {
+  // `eager: false` leaves the first resolve to the caller, so a panel that is
+  // closed until asked for costs no request when the area opens (SS-DEV-03F).
+  const { eager = true } = options;
   const { apiCall } = useApp();
   const api = useRef(apiCall);
   api.current = apiCall;
@@ -73,6 +77,11 @@ function useHomepagePreview(document: HomepageConfig) {
   const [previewed, setPreviewed] = useState('');
   const seq = useRef(0);
   const current = JSON.stringify(document);
+  // SS-DEV-03F: what the SERVER must resolve again, as opposed to what the
+  // editor can re-render on its own. An appearance or copy edit changes
+  // `current` but not this, so the visual preview is not marked stale for it.
+  const contentKey = contentIdentity(document);
+  const [previewedContent, setPreviewedContent] = useState('');
 
   const refresh = useCallback(async (doc: string) => {
     const mine = ++seq.current;
@@ -80,13 +89,13 @@ function useHomepagePreview(document: HomepageConfig) {
     const res = await api.current<HomepagePreview>('/api/site-experience/homepage/resolve', { method: 'POST', body: { document: JSON.parse(doc) } });
     // A response that is not the newest requested is discarded, never applied.
     if (mine !== seq.current) return;
-    if (res.data) { setData(res.data); setPreviewed(doc); } else setError(res.error ?? 'The preview could not be built.');
+    if (res.data) { setData(res.data); setPreviewed(doc); setPreviewedContent(contentIdentity(JSON.parse(doc) as HomepageConfig)); } else setError(res.error ?? 'The preview could not be built.');
     setLoading(false);
   }, []);
 
-  useEffect(() => { void refresh(current); /* once, when the panel opens */ /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => { if (eager) void refresh(current); /* once, when the panel opens */ /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
-  return { data, loading, error, current, stale: !!data && previewed !== current, refresh };
+  return { data, loading, error, current, stale: !!data && previewed !== current, contentStale: !!data && previewedContent !== contentKey, refresh };
 }
 
 export function SectionPreview({ document, sectionId, unsaved }: { document: HomepageConfig; sectionId: string; unsaved: boolean }) {

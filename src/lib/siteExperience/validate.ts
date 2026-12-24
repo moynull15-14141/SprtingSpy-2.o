@@ -19,6 +19,7 @@ import {
   SELECTION_MODES, EVENT_SCOPES, EVENT_SORTS, SPORT_SORTS, EDITION_SORTS,
   EVENT_SELECTION_FIELDS, SPORT_SELECTION_FIELDS, EDITION_SELECTION_FIELDS, SELECTION_TYPES,
 } from './types';
+import { CONTAINER_FIELDS, cardFieldsFor, headerFieldsFor, mobileFieldsFor } from './applicability';
 import { validateSafeUrl } from '../../../server/validation';
 
 export class ConfigError extends Error {}
@@ -396,7 +397,6 @@ function sectionContainer(v: unknown, path: string, allowed: readonly (keyof Sec
     ...pick('shadow', CONTAINER_SHADOWS),
   };
 }
-const CONTAINER_FIELDS = ['background', 'width', 'align', 'spaceAbove', 'spaceBelow', 'padding', 'border', 'radius', 'shadow'] as const;
 
 /**
  * SS-DEV-03D: cards and items. `allowed` is the exact set the section type's
@@ -470,17 +470,6 @@ function checkGridLayout(path: string, layout: string, grid?: SectionGrid, cards
     if (has(cards, k)) fail(`${path}.cards.${k}`, 'does not apply to the list layout, whose rows carry no image or excerpt');
   }
 }
-function cardFieldsFor(type: HomeSection['type']): readonly (keyof SectionCards)[] {
-  if (type === 'featured' || type === 'articles') return ARTICLE_CARD_FIELDS;
-  if (type === 'featuredEvents') return EVENT_CARD_FIELDS;
-  if (type === 'sportsGrid') return SPORT_TILE_FIELDS;
-  return EDITION_CARD_FIELDS;
-}
-function mobileFieldsFor(type: HomeSection['type']): readonly (keyof SectionMobile)[] {
-  if (type === 'intro') return INTRO_MOBILE_FIELDS;
-  if (type === 'block') return BLOCK_MOBILE_FIELDS;
-  return MOBILE_FIELDS;
-}
 
 /**
  * SS-DEV-03C: the shared section header. Optional throughout, like the
@@ -512,11 +501,6 @@ function sectionHeader(v: unknown, path: string, allowed: readonly (keyof Sectio
     ...(has('viewAll') ? { viewAll: cta(o.viewAll, `${path}.viewAll`) } : {}),
     ...(has('archiveCta') ? { archiveCta: cta(o.archiveCta, `${path}.archiveCta`) } : {}),
   };
-}
-function headerFieldsFor(type: HomeSection['type']): readonly (keyof SectionHeaderConfig)[] {
-  if (type === 'featured') return FEATURED_HEADER_FIELDS;
-  if (type === 'articles') return ARTICLES_HEADER_FIELDS;
-  return EVENT_HEADER_FIELDS;
 }
 
 function section(v: unknown, path: string): HomeSection {

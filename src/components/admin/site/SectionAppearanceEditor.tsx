@@ -19,16 +19,18 @@ import {
   CONTAINER_SHADOWS, CONTAINER_SPACES, CONTAINER_WIDTHS, INTRO_CONTAINER_FIELDS, NO_CONTAINER_TYPES,
   type HomeSection, type SectionContainer,
 } from '../../../lib/siteExperience/types';
+import { containerFieldsFor as sharedContainerFields } from '../../../lib/siteExperience/applicability';
 import { Select } from './fields';
 
 type Field = keyof SectionContainer;
-const ALL_FIELDS: Field[] = ['width', 'align', 'spaceAbove', 'spaceBelow', 'padding', 'border', 'radius', 'shadow'];
 
-/** Which container controls a section type supports. Mirrors the validator. */
+/**
+ * Which container controls this panel offers. SS-DEV-03F: taken from the one
+ * shared applicability table rather than a copy of it, minus `background`,
+ * which has its own group in the design editor.
+ */
 export function containerFieldsFor(type: HomeSection['type']): Field[] {
-  if ((NO_CONTAINER_TYPES as readonly string[]).includes(type)) return [];
-  if (type === 'intro') return [...INTRO_CONTAINER_FIELDS];
-  return ALL_FIELDS;
+  return sharedContainerFields(type).filter((f) => f !== 'background');
 }
 
 /** '' is the stored-nothing choice for every control: it deletes the key. */
@@ -95,7 +97,11 @@ export function SectionAppearanceEditor({ section, onChange }: { section: HomeSe
         </div>
         {show('spaceAbove') && show('spaceBelow') && (
           <p className="text-[11px] text-stone-500 dark:text-stone-400">
-            Spacing never doubles up: the gap between two sections is the larger of the upper section’s “space below” and the lower one’s “space above”. To close a gap, set “space below” on the section above it.
+            <strong>How the gap between two sections is decided:</strong> it is the <em>larger</em> of the section above’s “space below” and
+            this section’s “space above” — the two never add up. So setting one side to “None” does not close the gap on its own; the other
+            side still applies its own value, or the default page spacing. To genuinely close a gap, set “None” on both sides of it.
+            Each control replaces the default page spacing on its own edge and nothing else, so a section between two others can be tightened
+            above without affecting the one below.
           </p>
         )}
         <div>

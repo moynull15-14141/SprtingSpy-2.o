@@ -121,7 +121,7 @@ try {
   pass('mode-dependent controls appear and disappear with the selection mode');
 
   // ── Advanced group ──
-  const advanced = panel.locator('details').first();
+  const advanced = panel.locator('[data-fetcher-advanced]').first();
   await advanced.locator('summary').click();
   for (const legend of ['Narrow the automatic source', 'Never show', 'Behaviour', 'When there is nothing to show']) {
     assert(await advanced.getByRole('group', { name: legend, exact: true }).isVisible(), legend);
@@ -189,7 +189,7 @@ try {
   await page.getByRole('button', { name: 'Site Experience', exact: true }).click();
   await panel.getByRole('navigation', { name: 'Site Experience areas', exact: true }).getByRole('button', { name: 'Homepage', exact: true }).click();
   await panel.getByRole('button', { name: /Fetcher section/ }).first().click();
-  const reopened = panel.locator('details').first();
+  const reopened = panel.locator('[data-fetcher-advanced]').first();
   assert(await panel.getByText(/\d+ in use/).first().isVisible(), 'the Advanced summary does not report fields in use');
   await reopened.locator('summary').click();
   assert(await reopened.getByRole('button', { name: `Remove ${sportName} from Sports`, exact: true }).isVisible(), 'the saved sport filter did not reload');

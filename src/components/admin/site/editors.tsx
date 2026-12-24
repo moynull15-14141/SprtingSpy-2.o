@@ -20,6 +20,9 @@ import { SectionAppearanceEditor } from './SectionAppearanceEditor';
 import { SectionHeaderEditor } from './SectionHeaderEditor';
 import { SectionDesignEditor } from './SectionDesignEditor';
 import { SectionContentEditor } from './SectionContentEditor';
+import { SectionPresetPicker } from './SectionPresetPicker';
+import { HomepageVisualPreview } from './HomepageVisualPreview';
+import { useHomepagePreview } from './SectionPreview';
 
 const card = 'rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-950';
 const addBtn = 'inline-flex items-center gap-1.5 rounded-lg border border-dashed border-stone-400 px-3 py-2 text-xs font-semibold text-stone-700 hover:border-amber-500 hover:text-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-stone-600 dark:text-stone-200';
@@ -123,8 +126,13 @@ export function HomepageEditor({ value, onChange, blocks, unsaved = false }: { v
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<HomeSection['type']>('articles');
   const setAt = (i: number, s: HomeSection) => onChange({ sections: value.sections.map((x, j) => (j === i ? s : x)) });
+  // SS-DEV-03F: one resolve for the whole page, shared by the visual preview.
+  // The per-section content and article previews keep their own, as before.
+  const visual = useHomepagePreview(value, { eager: false });
   return (
     <div className="space-y-3">
+      <HomepageVisualPreview document={value} unsaved={unsaved} preview={visual.data} loading={visual.loading}
+        error={visual.error} stale={visual.contentStale} onRefresh={() => void visual.refresh(JSON.stringify(value))} />
       <ol className="space-y-2">
         {value.sections.map((s, i) => (
           <li key={s.id} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const from = value.sections.findIndex((x) => x.id === e.dataTransfer.getData('text/site-section')); if (from >= 0 && from !== i) onChange({ sections: move(value.sections, from, i) }); }} className={`${card} ${s.enabled ? '' : 'opacity-70'}`}>
@@ -140,6 +148,8 @@ export function HomepageEditor({ value, onChange, blocks, unsaved = false }: { v
             {open === s.id && (
               <div className="mt-4 space-y-4 border-t border-stone-200 pt-4 dark:border-stone-800">
                 <SectionFields s={s} blocks={blocks} document={value} unsaved={unsaved} set={(n) => setAt(i, n)} />
+                {/* SS-DEV-03F: appearance presets, above the groups they fill in. */}
+                <SectionPresetPicker section={s} onChange={(n) => setAt(i, n)} />
                 {/* SS-DEV-03E: content selection for the three entity sections. */}
                 <SectionContentEditor section={s} document={value} unsaved={unsaved} onChange={(n) => setAt(i, n)} />
                 {/* SS-DEV-03C: shared heading and header controls, collapsed, where supported. */}

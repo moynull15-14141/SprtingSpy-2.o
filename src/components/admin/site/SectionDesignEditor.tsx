@@ -24,6 +24,7 @@ import {
   type HomeSection, type SectionBackground, type SectionCards, type SectionContainer,
   type SectionGrid, type SectionMobile,
 } from '../../../lib/siteExperience/types';
+import { cardFieldsFor, mobileFieldsFor } from '../../../lib/siteExperience/applicability';
 import { MediaPicker, thumbnailUrl } from '../media/MediaShared';
 import { Select, Toggle, labelClass } from './fields';
 
@@ -71,18 +72,7 @@ const CARD_LABELS: Record<keyof SectionCards, string> = {
   showPurse: 'Prize money', showDates: 'Dates',
 };
 
-function cardFieldsFor(type: HomeSection['type']): readonly (keyof SectionCards)[] {
-  if (type === 'featured' || type === 'articles') return ARTICLE_CARD_FIELDS;
-  if (type === 'featuredEvents') return EVENT_CARD_FIELDS;
-  if (type === 'sportsGrid') return SPORT_TILE_FIELDS;
-  if (type === 'upcomingEditions') return EDITION_CARD_FIELDS;
-  return [];
-}
-function mobileFieldsFor(type: HomeSection['type']): readonly (keyof SectionMobile)[] {
-  if (type === 'intro') return INTRO_MOBILE_FIELDS;
-  if (type === 'block') return BLOCK_MOBILE_FIELDS;
-  return MOBILE_FIELDS;
-}
+// SS-DEV-03F: card and mobile applicability come from the one shared table.
 
 function Panel({ group, title, count, hint, children, onReset }: {
   group: string; title: string; count: number; hint: string; children: React.ReactNode; onReset: () => void;

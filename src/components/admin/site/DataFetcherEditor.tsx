@@ -323,7 +323,7 @@ export function DataFetcherEditor({ value, onChange, count, onCount, countLabel,
       </div>
 
       {/* ── Advanced ── */}
-      <details open={advanced} onToggle={(e) => setAdvanced((e.currentTarget as HTMLDetailsElement).open)} className="rounded-lg border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-950">
+      <details data-fetcher-advanced open={advanced} onToggle={(e) => setAdvanced((e.currentTarget as HTMLDetailsElement).open)} className="rounded-lg border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-950">
         <summary className="cursor-pointer select-none rounded-lg px-3 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
           Advanced{advancedKeys.length > 0 && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-900 dark:bg-amber-950 dark:text-amber-300">{advancedKeys.length} in use</span>}
         </summary>

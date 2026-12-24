@@ -19,18 +19,14 @@ import {
   HEADER_ALIGNMENTS, HEADER_FONTS, HEADER_LAYOUTS, HEADER_SIZES, HEADER_TEXT_ROLES, NO_HEADER_TYPES,
   type CtaLink, type HomeSection, type SectionHeaderConfig,
 } from '../../../lib/siteExperience/types';
+import { headerFieldsFor as sharedHeaderFields } from '../../../lib/siteExperience/applicability';
 import { DEFAULT_ARCHIVE_LABEL, DEFAULT_SIDEBAR_HEADING, DEFAULT_DESCRIPTION, DEFAULT_VIEW_ALL } from '../../../lib/siteExperience/header';
 import { LinkFields, Select, Text, Toggle, labelClass } from './fields';
 
 type Field = keyof SectionHeaderConfig;
 
-/** Which header controls a section type supports. Mirrors the validator. */
-export function headerFieldsFor(type: HomeSection['type']): Field[] {
-  if ((NO_HEADER_TYPES as readonly string[]).includes(type)) return [];
-  if (type === 'featured') return [...FEATURED_HEADER_FIELDS];
-  if (type === 'articles') return [...ARTICLES_HEADER_FIELDS];
-  return [...EVENT_HEADER_FIELDS];
-}
+/** Which header controls a section type supports: the one shared table (SS-DEV-03F). */
+export const headerFieldsFor = (type: HomeSection['type']): Field[] => [...sharedHeaderFields(type)];
 
 const opts = <T extends string>(values: readonly T[], labels: Record<T, string>, inherit: string): [string, string][] =>
   [['', inherit], ...values.map((v): [string, string] => [v, labels[v]])];

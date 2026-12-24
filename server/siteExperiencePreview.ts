@@ -26,7 +26,10 @@
 
 import { checkDocument } from '../src/lib/siteExperience/validate';
 import type { HomepageConfig, SiteExperienceDocs } from '../src/lib/siteExperience/types';
-import { getHomepageSections, getSiteLayout } from './services/public/siteLayout';
+import { getHomepageSections, getSiteLayout, type ResolvedSection } from './services/public/siteLayout';
+import { homepageMediaIds } from '../src/lib/siteExperience/media';
+import { toMediaAsset, type MediaAsset } from '../src/lib/media';
+import { _db as db } from './services/public/content';
 import type { SelectionDiagnostics } from './services/public/contentQuery';
 import type { EntityDiagnostics } from './services/public/entitySelection';
 import type { ArticleSummary } from './services/public/content';
@@ -79,10 +82,35 @@ export interface PreviewEntitySection {
   diagnostics?: EntityDiagnostics;
 }
 
+/**
+ * SS-DEV-03F: the resolved content of every section, in page order, with the
+ * CONFIGURATION REMOVED. The editor already holds the configuration — it is
+ * what it is editing — so sending it back would be a second copy that can
+ * disagree with the unsaved one. The visual preview zips this content with its
+ * own unsaved document and renders the public components from the result,
+ * which is also why an appearance-only edit needs no new request.
+ *
+ * Every array here is the same projection the public page already serves. No
+ * draft, unpublished or private field is added by this type.
+ */
+type WithoutConfig<T> = T extends unknown ? Omit<T, 'section' | 'background'> : never;
+export type PreviewContent = WithoutConfig<ResolvedSection>;
+
 export interface HomepagePreview {
   sections: PreviewSection[];
   /** SS-DEV-03E: featured events, the sports grid and upcoming editions. */
   contentSections: PreviewEntitySection[];
+  /**
+   * SS-DEV-03F: resolved content for the visual preview, in page order. A
+   * section the resolver dropped is absent, exactly as on the public page.
+   */
+  content: PreviewContent[];
+  /**
+   * Usable media assets the submitted document references, by id. An id the
+   * editor has just chosen is absent until the next resolve, which the preview
+   * reports rather than rendering the wrong image.
+   */
+  media: Record<string, MediaAsset>;
   resolvedAt: string;
 }
 
@@ -225,5 +253,22 @@ export async function previewHomepage(document: unknown): Promise<{ error: strin
     });
   }
 
-  return { error: null, preview: { sections, contentSections, resolvedAt: new Date().toISOString() } };
+  // ── SS-DEV-03F: content and media for the visual preview ──────────────
+  // `section` and `background` are dropped: the editor supplies the first from
+  // its unsaved document and derives the second from `media`, so the preview
+  // has exactly one source for configuration.
+  const content: PreviewContent[] = resolved.map((r) => {
+    const { ...rest } = r as Record<string, unknown>;
+    delete rest.section;
+    delete rest.background;
+    return rest as unknown as PreviewContent;
+  });
+  // The same usability gate the public resolver applies: a missing or
+  // copyright-restricted asset never reaches the preview, so an unusable image
+  // falls back to its surface here exactly as it does publicly.
+  const ids = homepageMediaIds(homepage);
+  const rows = ids.length ? await (await db()).mediaItem.findMany({ where: { id: { in: ids }, copyrightReview: { not: 'restricted' } } }) : [];
+  const media = Object.fromEntries(rows.map((m) => [m.id, toMediaAsset(m)]));
+
+  return { error: null, preview: { sections, contentSections, content, media, resolvedAt: new Date().toISOString() } };
 }
