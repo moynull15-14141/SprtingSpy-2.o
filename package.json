@@ -113,7 +113,9 @@
     "test:section-appearance": "tsx server/scripts/verify-section-appearance.ts",
     "test:section-appearance-browser": "tsx server/scripts/verify-section-appearance-browser.ts",
     "test:section-header": "tsx server/scripts/verify-section-header.ts",
-    "test:section-header-browser": "tsx server/scripts/verify-section-header-browser.ts"
+    "test:section-header-browser": "tsx server/scripts/verify-section-header-browser.ts",
+    "test:section-design": "tsx server/scripts/verify-section-design.ts",
+    "test:section-design-browser": "tsx server/scripts/verify-section-design-browser.ts"
   },
   "dependencies": {
     "@ffprobe-installer/ffprobe": "^2.1.2",

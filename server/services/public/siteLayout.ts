@@ -25,7 +25,7 @@ import { cachedLayout, layoutIdentity } from './layoutCache';
 import { editionPath } from '../../../src/lib/paths';
 import { effectiveDocuments } from '../../siteExperience';
 import { toMediaAsset, type MediaAsset } from '../../../src/lib/media';
-import { introMediaReferences } from '../../../src/lib/siteExperience/intro';
+import { homepageMediaIds } from '../../../src/lib/siteExperience/media';
 import { inWindow, type ArticleSource, type BlockPlacement, type GlobalBlock, type HomeSection, type SiteExperienceDocs } from '../../../src/lib/siteExperience/types';
 import { HOMEPAGE_H1, HOMEPAGE_INTRO, LEGACY_HOMEPAGE_INTRO } from '../../../src/lib/siteExperience/defaults';
 
@@ -55,13 +55,20 @@ export type SiteLayout = Awaited<ReturnType<typeof getSiteLayout>>;
 
 export const blocksFor = (layout: SiteLayout, placement: BlockPlacement) => layout.blocks.filter((b) => b.placements.includes(placement));
 
+/**
+ * SS-DEV-03D: a section's resolved background image, or null when none is
+ * configured, or when the configured one is missing or copyright-restricted —
+ * in which case the section falls back to its surface or gradient.
+ */
+type WithBackground = { background?: MediaAsset | null };
+
 export type ResolvedSection =
   | { id: string; type: 'intro'; section: Extract<HomeSection, { type: 'intro' }>; image: MediaAsset | null }
-  | { id: string; type: 'featured' | 'articles'; section: Extract<HomeSection, { type: 'featured' | 'articles' }>; articles: ArticleSummary[]; total: number; emptyMessage?: string }
-  | { id: string; type: 'featuredEvents'; section: Extract<HomeSection, { type: 'featuredEvents' }>; events: EventSummary[] }
-  | { id: string; type: 'sportsGrid'; section: Extract<HomeSection, { type: 'sportsGrid' }>; sports: (ReturnType<typeof toSport> & { articleCount: number; eventCount: number })[] }
-  | { id: string; type: 'upcomingEditions'; section: Extract<HomeSection, { type: 'upcomingEditions' }>; editions: (ReturnType<typeof toEdition> & { sportName: string; url: string })[] }
-  | { id: string; type: 'block'; block: ResolvedBlock }
+  | ({ id: string; type: 'featured' | 'articles'; section: Extract<HomeSection, { type: 'featured' | 'articles' }>; articles: ArticleSummary[]; total: number; emptyMessage?: string } & WithBackground)
+  | ({ id: string; type: 'featuredEvents'; section: Extract<HomeSection, { type: 'featuredEvents' }>; events: EventSummary[] } & WithBackground)
+  | ({ id: string; type: 'sportsGrid'; section: Extract<HomeSection, { type: 'sportsGrid' }>; sports: (ReturnType<typeof toSport> & { articleCount: number; eventCount: number })[] } & WithBackground)
+  | ({ id: string; type: 'upcomingEditions'; section: Extract<HomeSection, { type: 'upcomingEditions' }>; editions: (ReturnType<typeof toEdition> & { sportName: string; url: string })[] } & WithBackground)
+  | ({ id: string; type: 'block'; section: Extract<HomeSection, { type: 'block' }>; block: ResolvedBlock } & WithBackground)
   | { id: string; type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE' };
 
 /** Resolves the homepage sections, in order, skipping disabled and empty ones. */
@@ -79,7 +86,10 @@ export async function getHomepageSections(
   const sections = docs.homepage.sections.filter((s) => s.enabled);
   const has = (t: HomeSection['type']) => sections.some((s) => s.type === t);
   const manualIds = sections.flatMap((s) => ('source' in s && s.source.mode !== 'auto' ? s.source.articleIds : []));
-  const imageIds = [...new Set(introMediaReferences({ sections }).map((s) => s.mediaId))];
+  // SS-DEV-03D: intro banner images and section background images in one lookup.
+  // An image that is missing or restricted simply does not appear in the map, so
+  // the section renders its surface or gradient instead of failing.
+  const imageIds = homepageMediaIds({ sections });
   const introImages = new Map((imageIds.length ? await prisma.mediaItem.findMany({ where: { id: { in: imageIds }, copyrightReview: { not: 'restricted' } } }) : []).map((m) => [m.id, toMediaAsset(m)]));
 
   const articleSections = sections.filter((s): s is Extract<HomeSection, { type: 'featured' | 'articles' }> => 'source' in s);
@@ -176,8 +186,16 @@ export async function getHomepageSections(
         if (editions.length) out.push({ id: s.id, type: s.type, section: s, editions });
         break;
       }
-      case 'block': { const block = layout.blocks.find((b) => b.id === s.blockId && b.placements.includes('homepage')); if (block) out.push({ id: s.id, type: 'block', block }); break; }
+      case 'block': { const block = layout.blocks.find((b) => b.id === s.blockId && b.placements.includes('homepage')); if (block) out.push({ id: s.id, type: 'block', section: s, block }); break; }
     }
+  }
+  // SS-DEV-03D: attach each section's background image in one pass. A section
+  // whose image is absent from the map (missing, or copyright-restricted) gets
+  // null and renders its surface or gradient instead.
+  for (const r of out) {
+    if (r.type === 'intro' || r.type === 'adSlot') continue;
+    const mediaId = r.section.container?.background?.mediaId;
+    if (mediaId) r.background = introImages.get(mediaId) ?? null;
   }
   return out;
 }

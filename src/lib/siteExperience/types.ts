@@ -192,9 +192,30 @@ export const CONTAINER_PADDINGS = ['none', 'compact', 'normal', 'spacious'] as c
 export const CONTAINER_BORDERS = ['none', 'hairline', 'standard'] as const;
 export const CONTAINER_RADII = ['none', 'md', 'lg', 'xl'] as const;
 export const CONTAINER_SHADOWS = ['none', 'sm', 'md'] as const;
+/* ── SS-DEV-03D: section background and surface ────────────────────────────
+ * Stored inside `container`, because it describes the same box. `kind` is the
+ * one authoritative field for what the background is: a theme surface role, or
+ * a Media Library image. The image controls reuse IntroAppearance's names,
+ * ranges and meanings exactly, without touching its configuration contract. */
+export const BACKGROUND_KINDS = ['surface', 'subtle', 'inverse', 'accent', 'image'] as const;
+export const BACKGROUND_GRADIENTS = ['none', 'warm', 'cool', 'fade'] as const;
+export interface SectionBackground {
+  kind: (typeof BACKGROUND_KINDS)[number];
+  /** A safe, enumerated gradient wash over the surface or image. */
+  gradient?: (typeof BACKGROUND_GRADIENTS)[number];
+  /** Required when kind is 'image'; validated against Media Library on save. */
+  mediaId?: string;
+  focalX?: number; focalY?: number;
+  /** Scrim over an image, 25–90, as IntroAppearance.overlay. */
+  overlay?: number;
+  /** Image zoom, 100–160, as IntroAppearance.zoom. */
+  zoom?: number;
+}
+
 export interface SectionContainer {
   /** Inside the site column (default), out to the viewport gutters, or edge to edge. */
   width?: (typeof CONTAINER_WIDTHS)[number];
+  background?: SectionBackground;
   align?: (typeof CONTAINER_ALIGNMENTS)[number];
   /** Gap to the section above. Sibling margins collapse, so this never adds to the page rhythm. */
   spaceAbove?: (typeof CONTAINER_SPACES)[number];
@@ -207,8 +228,81 @@ export interface SectionContainer {
 }
 /** Container fields an intro banner accepts: IntroAppearance owns the rest. */
 export const INTRO_CONTAINER_FIELDS = ['spaceAbove', 'spaceBelow'] as const;
-/** Section types with no container configuration at all (they render no <section> of their own). */
-export const NO_CONTAINER_TYPES = ['block', 'adSlot'] as const;
+/**
+ * Section types with no container configuration at all. SS-DEV-03D: a global
+ * block now takes the shared container, which wraps it without touching its
+ * interior; an ad placement is deliberately left alone.
+ */
+export const NO_CONTAINER_TYPES = ['adSlot'] as const;
+
+/* ── SS-DEV-03D: cards and items ───────────────────────────────────────────
+ * Which card shape a section uses and which pieces of metadata it shows. The
+ * fields a type accepts are exactly the ones its card can honour, so the CMS
+ * never shows a control that does nothing. Absent means "as today". */
+export const CARD_VARIANTS = ['auto', 'lead', 'standard', 'compact'] as const;
+export const CARD_ASPECTS = ['auto', 'square', '4-3', '16-9'] as const;
+export interface SectionCards {
+  /** Article cards: 'auto' keeps the variant the layout already chooses. */
+  variant?: (typeof CARD_VARIANTS)[number];
+  aspect?: (typeof CARD_ASPECTS)[number];
+  showImage?: boolean;
+  showExcerpt?: boolean;
+  showAuthor?: boolean;
+  showDate?: boolean;
+  showReadingTime?: boolean;
+  showSport?: boolean;
+  showType?: boolean;
+  /** Event cards and edition cards. */
+  showDescription?: boolean;
+  showVenue?: boolean;
+  /** Sport tiles. */
+  showTagline?: boolean;
+  showEventCount?: boolean;
+  showArticleCount?: boolean;
+  /** Edition cards. */
+  showPurse?: boolean;
+  showDates?: boolean;
+}
+export const ARTICLE_CARD_FIELDS = ['variant', 'aspect', 'showImage', 'showExcerpt', 'showAuthor', 'showDate', 'showReadingTime', 'showSport', 'showType'] as const;
+export const EVENT_CARD_FIELDS = ['showDescription', 'showVenue'] as const;
+export const SPORT_TILE_FIELDS = ['showTagline', 'showEventCount', 'showArticleCount'] as const;
+export const EDITION_CARD_FIELDS = ['showVenue', 'showPurse', 'showDates'] as const;
+
+/* ── SS-DEV-03D: grid and responsive ───────────────────────────────────────
+ * `columns` is the desktop intent; the existing Tailwind ladder keeps tablet
+ * responsive on its own. `mobile` overrides a narrow, named set below the
+ * small breakpoint, through media queries only — never by changing what the
+ * server renders, which would break the layout cache. */
+export const GRID_COLUMNS = [2, 3, 4] as const;
+export const GRID_GAPS = ['tight', 'normal', 'loose'] as const;
+export interface SectionGrid {
+  columns?: (typeof GRID_COLUMNS)[number];
+  gap?: (typeof GRID_GAPS)[number];
+}
+export const MOBILE_COLUMNS = [1, 2] as const;
+export interface SectionMobile {
+  columns?: (typeof MOBILE_COLUMNS)[number];
+  gap?: (typeof GRID_GAPS)[number];
+  padding?: (typeof CONTAINER_PADDINGS)[number];
+  spaceAbove?: (typeof CONTAINER_SPACES)[number];
+  spaceBelow?: (typeof CONTAINER_SPACES)[number];
+  align?: (typeof CONTAINER_ALIGNMENTS)[number];
+  /** Background image crop on phones, as IntroAppearance.mobileFocalX/Y. */
+  focalX?: number;
+  focalY?: number;
+  /** Hidden below the small breakpoint, by CSS: the server response is unchanged. */
+  hidden?: boolean;
+}
+export const GRID_FIELDS = ['columns', 'gap'] as const;
+export const MOBILE_FIELDS = ['columns', 'gap', 'padding', 'spaceAbove', 'spaceBelow', 'align', 'focalX', 'focalY', 'hidden'] as const;
+/** An intro banner has its own mobile crop and height; it takes spacing and visibility only. */
+export const INTRO_MOBILE_FIELDS = ['spaceAbove', 'spaceBelow', 'hidden'] as const;
+/** A global block owns its interior, so it takes container-level mobile overrides only. */
+export const BLOCK_MOBILE_FIELDS = ['padding', 'spaceAbove', 'spaceBelow', 'align', 'focalX', 'focalY', 'hidden'] as const;
+/** Section types with no item grid of their own. */
+export const NO_GRID_TYPES = ['intro', 'block', 'adSlot'] as const;
+/** Section types with no cards of their own. */
+export const NO_CARD_TYPES = ['intro', 'block', 'adSlot'] as const;
 
 /* ── SS-DEV-03C: shared section header ─────────────────────────────────────
  * The eyebrow, heading, description and view-all link above a section's
@@ -262,13 +356,13 @@ export const EVENT_HEADER_FIELDS = [...HEADER_FIELDS, 'viewAll'] as const;
 export const NO_HEADER_TYPES = ['intro', 'block', 'adSlot'] as const;
 
 export type HomeSection =
-  | (SectionBase & { type: 'intro'; eyebrow: string; title: string; text: string; primaryCta: CtaLink | null; secondaryCta: CtaLink | null; appearance?: IntroAppearance; container?: SectionContainer })
-  | (SectionBase & { type: 'featured'; label: string; source: ArticleSource; count: number; layout?: 'lead-grid' | 'grid'; container?: SectionContainer; header?: SectionHeaderConfig })
-  | (SectionBase & { type: 'articles'; eyebrow: string; title: string; layout: 'lead-grid' | 'grid' | 'list'; source: ArticleSource; count: number; moreLink: CtaLink | null; container?: SectionContainer; header?: SectionHeaderConfig })
-  | (SectionBase & { type: 'featuredEvents'; eyebrow: string; title: string; count: number; container?: SectionContainer; header?: SectionHeaderConfig })
-  | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string; container?: SectionContainer; header?: SectionHeaderConfig })
-  | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number; container?: SectionContainer; header?: SectionHeaderConfig })
-  | (SectionBase & { type: 'block'; blockId: string })
+  | (SectionBase & { type: 'intro'; eyebrow: string; title: string; text: string; primaryCta: CtaLink | null; secondaryCta: CtaLink | null; appearance?: IntroAppearance; container?: SectionContainer; mobile?: SectionMobile })
+  | (SectionBase & { type: 'featured'; label: string; source: ArticleSource; count: number; layout?: 'lead-grid' | 'grid'; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
+  | (SectionBase & { type: 'articles'; eyebrow: string; title: string; layout: 'lead-grid' | 'grid' | 'list'; source: ArticleSource; count: number; moreLink: CtaLink | null; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
+  | (SectionBase & { type: 'featuredEvents'; eyebrow: string; title: string; count: number; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
+  | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
+  | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
+  | (SectionBase & { type: 'block'; blockId: string; container?: SectionContainer; mobile?: SectionMobile })
   | (SectionBase & { type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE' });
 
 export type HomeSectionType = HomeSection['type'];

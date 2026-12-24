@@ -1,0 +1,39 @@
+/**
+ * SS-DEV-03D — the item grid inside a homepage section.
+ *
+ * Column counts cannot be Tailwind utilities: `grid-cols-${n}` is not
+ * generated, and composing class names from stored configuration is exactly
+ * what this programme forbids. So the counts live here, selected by a data-*
+ * attribute whose value comes from a validated enum.
+ *
+ * Desktop columns are the intent; the base and small breakpoints stay on the
+ * existing Tailwind ladder, which is what keeps tablet responsive without a
+ * tablet control. Mobile overrides apply below 640px, by media query only, so
+ * the server renders one response for every viewport and the layout cache
+ * stays correct.
+ */
+
+/* Applied only when a section actually has grid or mobile configuration, so an
+   unconfigured grid keeps its original markup with no extra class. */
+.grid { min-width: 0; }
+
+/* ── Desktop columns, from the large breakpoint up ─────────────────────── */
+@media (min-width: 1024px) {
+  .grid[data-columns='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid[data-columns='3'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid[data-columns='4'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* ── Gap. The labels an editor sees name these values in pixels. ──────── */
+.grid[data-gap='tight'] { gap: 1rem; }
+.grid[data-gap='normal'] { gap: 1.5rem; }
+.grid[data-gap='loose'] { gap: 2rem; }
+
+/* ── Mobile overrides ──────────────────────────────────────────────────── */
+@media (max-width: 639px) {
+  .grid[data-mobile-columns='1'] { grid-template-columns: minmax(0, 1fr); }
+  .grid[data-mobile-columns='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid[data-mobile-gap='tight'] { gap: 1rem; }
+  .grid[data-mobile-gap='normal'] { gap: 1.5rem; }
+  .grid[data-mobile-gap='loose'] { gap: 2rem; }
+}

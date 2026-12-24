@@ -69,14 +69,14 @@
   .shell[data-width='wide'], .shell[data-width='full'] { --page-gutter: 2rem; }
 }
 
-/* ── Alignment ─────────────────────────────────────────────────────────────
- * Centres the section's own text (heading, eyebrow, strapline). Cards keep
- * their own alignment: ArticleCard renders <article>, and the sport tile and
- * edition card render <a>, so both are reset here. Known limitation: an event
- * card's root is a <div>, so its description centres too under
- * align='center'. */
+/* ── Alignment (SS-DEV-03D D.1) ────────────────────────────────────────────
+ * Centres the section's own text (heading, eyebrow, strapline) and nothing
+ * else. A card's interior alignment is its own: article cards render
+ * <article>, sport tiles and edition cards render <a>, and the event card's
+ * <div> root carries data-card="event" for exactly this reset. Section and
+ * header alignment therefore never reach a card's interior. */
 .shell[data-align='center'] { text-align: center; }
-.shell[data-align='center'] :is(article, a) { text-align: initial; }
+.shell[data-align='center'] :is(article, a, [data-card]) { text-align: initial; }
 
 /* ── Padding ───────────────────────────────────────────────────────────────
  * Higher specificity than a Tailwind `p-6` utility (0,1,0), so a section that
@@ -127,3 +127,89 @@
 .spacing[data-space-below='tight'] { margin-block-end: 1rem; }
 .spacing[data-space-below='normal'] { margin-block-end: 2rem; }
 .spacing[data-space-below='loose'] { margin-block-end: 4rem; }
+
+/* ── SS-DEV-03D: background and surface ────────────────────────────────────
+ * Every colour pair is declared here, in light and dark, so configuration can
+ * name a role but never a colour value. The image layer and its scrim are
+ * absolutely positioned behind the content, using the same mechanism as the
+ * intro banner: object-position from --focal-x/--focal-y, scale from --zoom,
+ * scrim opacity from --scrim. The section establishes a stacking context so
+ * the layers can never escape it. */
+.shell[data-bg] { position: relative; isolation: isolate; }
+.shell[data-bg='surface'] { background-color: #ffffff; }
+.shell[data-bg='subtle'] { background-color: #f5f5f4; }
+.shell[data-bg='inverse'] { background-color: #1c1917; color: #f5f5f4; }
+.shell[data-bg='accent'] { background-color: #fffbeb; }
+.shell[data-bg='image'] { background-color: #1c1917; color: #f5f5f4; }
+:global(.dark) .shell[data-bg='surface'] { background-color: #121417; }
+:global(.dark) .shell[data-bg='subtle'] { background-color: #1c1917; }
+:global(.dark) .shell[data-bg='inverse'] { background-color: #0c0a09; }
+:global(.dark) .shell[data-bg='accent'] { background-color: #2b1d06; }
+
+/* An inverse or image surface must carry its own readable text colour: the
+   section's Tailwind text utilities are light-theme values. */
+.shell[data-bg='inverse'] :is(h2, h3, p, span, a, strong),
+.shell[data-bg='image'] :is(h2, h3, p, span, a, strong) { color: inherit; }
+.shell[data-bg='inverse'] article, .shell[data-bg='image'] article,
+.shell[data-bg='inverse'] a[href], .shell[data-bg='image'] a[href] { color: initial; }
+
+.background, .scrim, .gradient { position: absolute; inset: 0; pointer-events: none; }
+.background { z-index: -3; overflow: hidden; border-radius: inherit; }
+.background picture { display: block; width: 100%; height: 100%; }
+.image {
+  width: 100%; height: 100%; object-fit: cover;
+  object-position: var(--focal-x, 50%) var(--focal-y, 50%);
+  transform: scale(var(--zoom, 1));
+  transform-origin: var(--focal-x, 50%) var(--focal-y, 50%);
+}
+.scrim { z-index: -2; background: rgb(0 0 0 / var(--scrim, 0.5)); border-radius: inherit; }
+.gradient { z-index: -1; border-radius: inherit; }
+.shell[data-gradient='warm'] .gradient { background: linear-gradient(110deg, rgb(69 26 3 / .72), transparent 70%); }
+.shell[data-gradient='cool'] .gradient { background: linear-gradient(110deg, rgb(12 10 9 / .72), transparent 70%); }
+.shell[data-gradient='fade'] .gradient { background: linear-gradient(0deg, rgb(0 0 0 / .78), transparent 85%); }
+/* Over a light surface the same washes are tinted, not darkened. */
+.shell[data-bg='subtle'][data-gradient='warm'] .gradient,
+.shell[data-bg='surface'][data-gradient='warm'] .gradient,
+.shell[data-bg='accent'][data-gradient='warm'] .gradient { background: linear-gradient(110deg, rgb(251 191 36 / .22), transparent 70%); }
+.shell[data-bg='subtle'][data-gradient='cool'] .gradient,
+.shell[data-bg='surface'][data-gradient='cool'] .gradient,
+.shell[data-bg='accent'][data-gradient='cool'] .gradient { background: linear-gradient(110deg, rgb(120 113 108 / .18), transparent 70%); }
+.shell[data-bg='subtle'][data-gradient='fade'] .gradient,
+.shell[data-bg='surface'][data-gradient='fade'] .gradient,
+.shell[data-bg='accent'][data-gradient='fade'] .gradient { background: linear-gradient(0deg, rgb(120 113 108 / .16), transparent 85%); }
+
+/* ── SS-DEV-03D: mobile overrides, below the small breakpoint ──────────────
+ * Applied by media query only. `hidden` removes the section visually and from
+ * the accessibility tree without changing the server's response, so the layout
+ * cache — whose identity has no viewport component — stays correct. */
+@media (max-width: 639px) {
+  .shell[data-mobile-hidden='true'] { display: none; }
+  .shell[data-mobile-padding='none'] { padding: 0; }
+  .shell[data-mobile-padding='compact'] { padding: 1rem; }
+  .shell[data-mobile-padding='normal'] { padding: 1.5rem; }
+  .shell[data-mobile-padding='spacious'] { padding: 2.5rem; }
+  .shell[data-mobile-space-above='none'] { margin-block-start: 0; }
+  .shell[data-mobile-space-above='tight'] { margin-block-start: 1rem; }
+  .shell[data-mobile-space-above='normal'] { margin-block-start: 2rem; }
+  .shell[data-mobile-space-above='loose'] { margin-block-start: 4rem; }
+  .shell[data-mobile-space-below='none'] { margin-block-end: 0; }
+  .shell[data-mobile-space-below='tight'] { margin-block-end: 1rem; }
+  .shell[data-mobile-space-below='normal'] { margin-block-end: 2rem; }
+  .shell[data-mobile-space-below='loose'] { margin-block-end: 4rem; }
+  .shell[data-mobile-align='left'] { text-align: left; }
+  .shell[data-mobile-align='center'] { text-align: center; }
+  .shell[data-mobile-align='center'] :is(article, a, [data-card]) { text-align: initial; }
+  .spacing[data-mobile-hidden='true'] { display: none; }
+  .spacing[data-mobile-space-above='none'] { margin-block-start: 0; }
+  .spacing[data-mobile-space-above='tight'] { margin-block-start: 1rem; }
+  .spacing[data-mobile-space-above='normal'] { margin-block-start: 2rem; }
+  .spacing[data-mobile-space-above='loose'] { margin-block-start: 4rem; }
+  .spacing[data-mobile-space-below='none'] { margin-block-end: 0; }
+  .spacing[data-mobile-space-below='tight'] { margin-block-end: 1rem; }
+  .spacing[data-mobile-space-below='normal'] { margin-block-end: 2rem; }
+  .spacing[data-mobile-space-below='loose'] { margin-block-end: 4rem; }
+  .shell[data-mobile-focal] .image {
+    object-position: var(--mobile-focal-x, var(--focal-x, 50%)) var(--mobile-focal-y, var(--focal-y, 50%));
+    transform-origin: var(--mobile-focal-x, var(--focal-x, 50%)) var(--mobile-focal-y, var(--focal-y, 50%));
+  }
+}

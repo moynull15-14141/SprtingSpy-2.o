@@ -114,10 +114,14 @@ function main() {
   }
   t('INTRO_CONTAINER_FIELDS is spacing only', same([...INTRO_CONTAINER_FIELDS], ['spaceAbove', 'spaceBelow']));
   for (const type of NO_CONTAINER_TYPES) {
-    const make = type === 'block' ? block : adSlot;
-    const message = err(doc(make({ container: { padding: 'normal' } })));
+    const message = err(doc(adSlot({ container: { padding: 'normal' } })));
     t(`${type} rejects container entirely`, (message ?? '').includes('unknown field'), message ?? 'accepted');
   }
+  // SS-DEV-03D: a global block now takes the shared container, which wraps it
+  // without touching its interior.
+  t('block accepts a container (SS-DEV-03D)',
+    same((validateHomepage(doc(block({ container: { padding: 'normal', radius: 'lg' } }))).sections[0] as { container?: unknown }).container,
+      { padding: 'normal', radius: 'lg' }));
 
   // ── 6. The intro banner's own appearance is untouched ──────────────────
   const banner = { mediaId: '', style: 'editorial', focalX: 50, focalY: 50, mobileFocalX: 50, mobileFocalY: 50, zoom: 100, overlay: 55, height: 'standard', textSize: 'standard', align: 'preset', vertical: 'preset', width: 'medium' };

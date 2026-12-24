@@ -11,6 +11,10 @@ import {
   type SectionContainer, CONTAINER_WIDTHS, CONTAINER_ALIGNMENTS, CONTAINER_SPACES, CONTAINER_PADDINGS, CONTAINER_BORDERS, CONTAINER_RADII, CONTAINER_SHADOWS, INTRO_CONTAINER_FIELDS, NO_CONTAINER_TYPES,
   type SectionHeaderConfig, HEADER_LAYOUTS, HEADER_SIZES, HEADER_FONTS, HEADER_ALIGNMENTS, HEADER_TEXT_ROLES, HEADER_ACCENT_ROLES,
   FEATURED_HEADER_FIELDS, ARTICLES_HEADER_FIELDS, EVENT_HEADER_FIELDS, NO_HEADER_TYPES,
+  type SectionBackground, type SectionCards, type SectionGrid, type SectionMobile,
+  BACKGROUND_KINDS, BACKGROUND_GRADIENTS, CARD_VARIANTS, CARD_ASPECTS, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS,
+  ARTICLE_CARD_FIELDS, EVENT_CARD_FIELDS, SPORT_TILE_FIELDS, EDITION_CARD_FIELDS,
+  GRID_FIELDS, MOBILE_FIELDS, INTRO_MOBILE_FIELDS, BLOCK_MOBILE_FIELDS, NO_GRID_TYPES, NO_CARD_TYPES,
 } from './types';
 import { validateSafeUrl } from '../../../server/validation';
 
@@ -58,6 +62,8 @@ function text(v: unknown, path: string, max: number, required = false): string {
   return s;
 }
 const oneOf = <T extends string>(v: unknown, path: string, allowed: readonly T[]): T => (allowed.includes(v as T) ? (v as T) : fail(path, `must be one of ${allowed.join(', ')}`));
+/** The numeric counterpart, for column counts. */
+const oneOfNumber = <T extends number>(v: unknown, path: string, allowed: readonly T[]): T => (allowed.includes(v as T) ? (v as T) : fail(path, `must be one of ${allowed.join(', ')}`));
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const id = (v: unknown, path: string) => (typeof v === 'string' && ID.test(v) ? v : fail(path, 'must be a short id (a-z, 0-9, -)'));
 const ARTICLE_ID = /^[A-Za-z0-9_-]{1,100}$/;
@@ -245,11 +251,39 @@ function introAppearance(v: unknown, path: string): IntroAppearance {
  * banner takes spacing only, because IntroAppearance owns its width,
  * alignment, padding and frame.
  */
+/**
+ * SS-DEV-03D: the section background. `kind` is required when a background is
+ * present, so there is one authoritative field for what the background is. An
+ * image needs a Media Library id; whether that image exists and is usable is
+ * checked server-side on save (server/siteExperience.ts), not only in the CMS.
+ * Image controls carry IntroAppearance's exact ranges.
+ */
+function sectionBackground(v: unknown, path: string): SectionBackground {
+  const o = objOpt(v, path, ['kind'], ['gradient', 'mediaId', 'focalX', 'focalY', 'overlay', 'zoom']);
+  const kind = oneOf(o.kind, `${path}.kind`, BACKGROUND_KINDS);
+  const has = (k: string) => Object.hasOwn(o, k);
+  if (kind === 'image' && !has('mediaId')) fail(`${path}.mediaId`, 'is required for an image background');
+  if (kind !== 'image' && has('mediaId')) fail(`${path}.mediaId`, 'only applies to an image background');
+  for (const k of ['focalX', 'focalY', 'overlay', 'zoom']) {
+    if (kind !== 'image' && has(k)) fail(`${path}.${k}`, 'only applies to an image background');
+  }
+  return {
+    kind,
+    ...(has('gradient') ? { gradient: oneOf(o.gradient, `${path}.gradient`, BACKGROUND_GRADIENTS) } : {}),
+    ...(has('mediaId') ? { mediaId: typeof o.mediaId === 'string' && ARTICLE_ID.test(o.mediaId) ? o.mediaId : fail(`${path}.mediaId`, 'must be a Media Library id') } : {}),
+    ...(has('focalX') ? { focalX: int(o.focalX, `${path}.focalX`, 0, 100) } : {}),
+    ...(has('focalY') ? { focalY: int(o.focalY, `${path}.focalY`, 0, 100) } : {}),
+    ...(has('overlay') ? { overlay: int(o.overlay, `${path}.overlay`, 25, 90) } : {}),
+    ...(has('zoom') ? { zoom: int(o.zoom, `${path}.zoom`, 100, 160) } : {}),
+  };
+}
+
 function sectionContainer(v: unknown, path: string, allowed: readonly (keyof SectionContainer)[]): SectionContainer {
   const o = objOpt(v, path, [], allowed as unknown as string[]);
   const pick = <K extends keyof SectionContainer>(key: K, values: readonly string[]) =>
     (Object.hasOwn(o, key) ? { [key]: oneOf(o[key], `${path}.${key}`, values) } : {}) as Partial<SectionContainer>;
   return {
+    ...(Object.hasOwn(o, 'background') ? { background: sectionBackground(o.background, `${path}.background`) } : {}),
     ...pick('width', CONTAINER_WIDTHS),
     ...pick('align', CONTAINER_ALIGNMENTS),
     ...pick('spaceAbove', CONTAINER_SPACES),
@@ -260,7 +294,91 @@ function sectionContainer(v: unknown, path: string, allowed: readonly (keyof Sec
     ...pick('shadow', CONTAINER_SHADOWS),
   };
 }
-const CONTAINER_FIELDS = ['width', 'align', 'spaceAbove', 'spaceBelow', 'padding', 'border', 'radius', 'shadow'] as const;
+const CONTAINER_FIELDS = ['background', 'width', 'align', 'spaceAbove', 'spaceBelow', 'padding', 'border', 'radius', 'shadow'] as const;
+
+/**
+ * SS-DEV-03D: cards and items. `allowed` is the exact set the section type's
+ * card can honour, so an unsupported toggle is rejected rather than stored as
+ * a control that does nothing.
+ */
+function sectionCards(v: unknown, path: string, allowed: readonly (keyof SectionCards)[]): SectionCards {
+  const o = objOpt(v, path, [], allowed as unknown as string[]);
+  const has = (k: keyof SectionCards) => Object.hasOwn(o, k);
+  const flags = ['showImage', 'showExcerpt', 'showAuthor', 'showDate', 'showReadingTime', 'showSport', 'showType', 'showDescription', 'showVenue', 'showTagline', 'showEventCount', 'showArticleCount', 'showPurse', 'showDates'] as const;
+  return {
+    ...(has('variant') ? { variant: oneOf(o.variant, `${path}.variant`, CARD_VARIANTS) } : {}),
+    ...(has('aspect') ? { aspect: oneOf(o.aspect, `${path}.aspect`, CARD_ASPECTS) } : {}),
+    ...Object.fromEntries(flags.filter((f) => has(f)).map((f) => [f, bool(o[f], `${path}.${f}`)])),
+  };
+}
+
+/** SS-DEV-03D: the desktop grid intent. Tablet stays on the existing Tailwind ladder. */
+function sectionGrid(v: unknown, path: string): SectionGrid {
+  const o = objOpt(v, path, [], [...GRID_FIELDS]);
+  return {
+    ...(Object.hasOwn(o, 'columns') ? { columns: oneOfNumber(o.columns, `${path}.columns`, GRID_COLUMNS) } : {}),
+    ...(Object.hasOwn(o, 'gap') ? { gap: oneOf(o.gap, `${path}.gap`, GRID_GAPS) } : {}),
+  };
+}
+
+/** SS-DEV-03D: the narrow set of phone overrides, applied by media query only. */
+function sectionMobile(v: unknown, path: string, allowed: readonly (keyof SectionMobile)[]): SectionMobile {
+  const o = objOpt(v, path, [], allowed as unknown as string[]);
+  const has = (k: keyof SectionMobile) => Object.hasOwn(o, k);
+  return {
+    ...(has('columns') ? { columns: oneOfNumber(o.columns, `${path}.columns`, MOBILE_COLUMNS) } : {}),
+    ...(has('gap') ? { gap: oneOf(o.gap, `${path}.gap`, GRID_GAPS) } : {}),
+    ...(has('padding') ? { padding: oneOf(o.padding, `${path}.padding`, CONTAINER_PADDINGS) } : {}),
+    ...(has('spaceAbove') ? { spaceAbove: oneOf(o.spaceAbove, `${path}.spaceAbove`, CONTAINER_SPACES) } : {}),
+    ...(has('spaceBelow') ? { spaceBelow: oneOf(o.spaceBelow, `${path}.spaceBelow`, CONTAINER_SPACES) } : {}),
+    ...(has('align') ? { align: oneOf(o.align, `${path}.align`, CONTAINER_ALIGNMENTS) } : {}),
+    ...(has('focalX') ? { focalX: int(o.focalX, `${path}.focalX`, 0, 100) } : {}),
+    ...(has('focalY') ? { focalY: int(o.focalY, `${path}.focalY`, 0, 100) } : {}),
+    ...(has('hidden') ? { hidden: bool(o.hidden, `${path}.hidden`) } : {}),
+  };
+}
+
+/**
+ * SS-DEV-03D: layout constraints, stated rather than silently ignored. A
+ * column count and a card variant only mean something in an even card grid:
+ * the lead-grid layout composes a 12-column split of three card shapes, and
+ * the list layout is a single column of compact rows.
+ */
+/**
+ * SS-DEV-03D: reject configuration that the chosen layout cannot honour, so no
+ * control is ever stored dead.
+ *   grid      — the full card grid: every control applies.
+ *   lead-grid — one lead card over a fixed secondary grid: the column count is
+ *               fixed by that layout, but gaps and the card's own fields apply.
+ *   list      — stacked compact rows: there is no grid and no card image, so
+ *               grid, mobile columns/gaps, image and excerpt controls are all
+ *               meaningless.
+ */
+function checkGridLayout(path: string, layout: string, grid?: SectionGrid, cards?: SectionCards, mobile?: SectionMobile) {
+  if (layout === 'grid') return;
+  const has = (o: object | undefined, k: string) => !!o && Object.hasOwn(o, k);
+  if (has(grid, 'columns')) fail(`${path}.grid.columns`, `only applies to the card grid layout, not ${layout}`);
+  if (has(cards, 'variant')) fail(`${path}.cards.variant`, `only applies to the card grid layout, not ${layout}`);
+  if (layout !== 'list') return;
+  for (const k of ['columns', 'gap'] as const) {
+    if (has(grid, k)) fail(`${path}.grid.${k}`, 'does not apply to the list layout, which has no grid');
+    if (has(mobile, k)) fail(`${path}.mobile.${k}`, 'does not apply to the list layout, which has no grid');
+  }
+  for (const k of ['aspect', 'showImage', 'showExcerpt'] as const) {
+    if (has(cards, k)) fail(`${path}.cards.${k}`, 'does not apply to the list layout, whose rows carry no image or excerpt');
+  }
+}
+function cardFieldsFor(type: HomeSection['type']): readonly (keyof SectionCards)[] {
+  if (type === 'featured' || type === 'articles') return ARTICLE_CARD_FIELDS;
+  if (type === 'featuredEvents') return EVENT_CARD_FIELDS;
+  if (type === 'sportsGrid') return SPORT_TILE_FIELDS;
+  return EDITION_CARD_FIELDS;
+}
+function mobileFieldsFor(type: HomeSection['type']): readonly (keyof SectionMobile)[] {
+  if (type === 'intro') return INTRO_MOBILE_FIELDS;
+  if (type === 'block') return BLOCK_MOBILE_FIELDS;
+  return MOBILE_FIELDS;
+}
 
 /**
  * SS-DEV-03C: the shared section header. Optional throughout, like the
@@ -310,16 +428,32 @@ function section(v: unknown, path: string): HomeSection {
   // and only when the stored document carries it.
   const hasHeader = !!v && typeof v === 'object' && Object.hasOwn(v as Obj, 'header');
   const headerKey = hasHeader && !(NO_HEADER_TYPES as readonly string[]).includes(type) ? ['header'] : [];
+  // SS-DEV-03D: cards, grid and mobile follow the same contract — accepted as
+  // keys only where supported and only when the stored document carries them.
+  const own = (key: string, unsupported: readonly string[]) =>
+    !!v && typeof v === 'object' && Object.hasOwn(v as Obj, key) && !unsupported.includes(type) ? [key] : [];
+  const cardsKey = own('cards', NO_CARD_TYPES);
+  const gridKey = own('grid', NO_GRID_TYPES);
+  const mobileKey = own('mobile', NO_CONTAINER_TYPES);
   const base = (keys: string[]) => {
-    const o = obj(v, path, ['id', 'type', 'enabled', ...keys, ...containerKey, ...headerKey]);
+    const o = obj(v, path, ['id', 'type', 'enabled', ...keys, ...containerKey, ...headerKey, ...cardsKey, ...gridKey, ...mobileKey]);
     const container = containerKey.length ? { container: sectionContainer(o.container, `${path}.container`, containerFields) } : {};
     const header = headerKey.length ? { header: sectionHeader(o.header, `${path}.header`, headerFieldsFor(type)) } : {};
-    return { o, id: id(o.id, `${path}.id`), enabled: bool(o.enabled, `${path}.enabled`), ...container, ...header };
+    const cards = cardsKey.length ? { cards: sectionCards(o.cards, `${path}.cards`, cardFieldsFor(type)) } : {};
+    const grid = gridKey.length ? { grid: sectionGrid(o.grid, `${path}.grid`) } : {};
+    const mobile = mobileKey.length ? { mobile: sectionMobile(o.mobile, `${path}.mobile`, mobileFieldsFor(type)) } : {};
+    // A mobile crop only means something when there is a background image to crop.
+    if (container.container?.background?.kind !== 'image') {
+      for (const k of ['focalX', 'focalY'] as const) {
+        if (mobile.mobile && Object.hasOwn(mobile.mobile, k)) fail(`${path}.mobile.${k}`, 'only applies when this section has a background image');
+      }
+    }
+    return { o, id: id(o.id, `${path}.id`), enabled: bool(o.enabled, `${path}.enabled`), ...container, ...header, ...cards, ...grid, ...mobile };
   };
   switch (type) {
     case 'intro': { const legacy = !Object.hasOwn(v as Obj, 'appearance'); const { o, ...b } = base(['eyebrow', 'title', 'text', 'primaryCta', 'secondaryCta', ...(legacy ? [] : ['appearance'])]); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 120), title: text(o.title, `${path}.title`, 200, true), text: text(o.text, `${path}.text`, 600), primaryCta: cta(o.primaryCta, `${path}.primaryCta`), secondaryCta: cta(o.secondaryCta, `${path}.secondaryCta`), ...(legacy ? {} : { appearance: introAppearance(o.appearance, `${path}.appearance`) }) }; }
-    case 'featured': { const legacy = !Object.hasOwn(v as Obj, 'layout'); const { o, ...b } = base(['label', 'source', 'count', ...(legacy ? [] : ['layout'])]); return { ...b, type, label: text(o.label, `${path}.label`, 60), source: source(o.source, `${path}.source`), count: int(o.count, `${path}.count`, 1, 4), ...(legacy ? {} : { layout: oneOf(o.layout, `${path}.layout`, ['lead-grid', 'grid'] as const) }) }; }
-    case 'articles': { const { o, ...b } = base(['eyebrow', 'title', 'layout', 'source', 'count', 'moreLink']); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true), layout: oneOf(o.layout, `${path}.layout`, ['lead-grid', 'grid', 'list'] as const), source: source(o.source, `${path}.source`), count: int(o.count, `${path}.count`, 1, 12), moreLink: cta(o.moreLink, `${path}.moreLink`) }; }
+    case 'featured': { const legacy = !Object.hasOwn(v as Obj, 'layout'); const { o, ...b } = base(['label', 'source', 'count', ...(legacy ? [] : ['layout'])]); const layout = legacy ? 'lead-grid' : oneOf(o.layout, `${path}.layout`, ['lead-grid', 'grid'] as const); checkGridLayout(path, layout, b.grid, b.cards, b.mobile); return { ...b, type, label: text(o.label, `${path}.label`, 60), source: source(o.source, `${path}.source`), count: int(o.count, `${path}.count`, 1, 4), ...(legacy ? {} : { layout }) }; }
+    case 'articles': { const { o, ...b } = base(['eyebrow', 'title', 'layout', 'source', 'count', 'moreLink']); const layout = oneOf(o.layout, `${path}.layout`, ['lead-grid', 'grid', 'list'] as const); checkGridLayout(path, layout, b.grid, b.cards, b.mobile); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true), layout, source: source(o.source, `${path}.source`), count: int(o.count, `${path}.count`, 1, 12), moreLink: cta(o.moreLink, `${path}.moreLink`) }; }
     case 'featuredEvents': case 'upcomingEditions': { const { o, ...b } = base(['eyebrow', 'title', 'count']); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true), count: int(o.count, `${path}.count`, 1, 12) } as HomeSection; }
     case 'sportsGrid': { const { o, ...b } = base(['eyebrow', 'title']); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true) }; }
     case 'block': { const { o, ...b } = base(['blockId']); return { ...b, type, blockId: id(o.blockId, `${path}.blockId`) }; }

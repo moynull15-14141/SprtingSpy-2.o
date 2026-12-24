@@ -16,14 +16,3 @@ export const INTRO_PRESETS = [
   { id: 'amber', name: 'Warm editorial', description: 'A warm amber wash with an accent rule.' },
   { id: 'minimal', name: 'Minimal cover', description: 'Compact lower text with a simple bottom fade.' },
 ] as const;
-
-/** Tolerates corrupt stored JSON for media usage tracking without executing any values. */
-export function introMediaReferences(doc: unknown): { mediaId: string; id: string; title: string }[] {
-  if (!doc || typeof doc !== 'object' || !Array.isArray((doc as { sections?: unknown }).sections)) return [];
-  return (doc as { sections: unknown[] }).sections.flatMap((s) => {
-    if (!s || typeof s !== 'object') return [];
-    const section = s as { type?: unknown; id?: unknown; title?: unknown; appearance?: { mediaId?: unknown } };
-    return section.type === 'intro' && typeof section.appearance?.mediaId === 'string' && section.appearance.mediaId
-      ? [{ mediaId: section.appearance.mediaId, id: String(section.id ?? 'intro'), title: String(section.title ?? 'Intro banner') }] : [];
-  });
-}

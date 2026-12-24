@@ -10,7 +10,7 @@ import { prisma } from './db';
 import { DEFAULT_SITE_EXPERIENCE } from '../src/lib/siteExperience/defaults';
 import { checkDocument } from '../src/lib/siteExperience/validate';
 import { sameDocument } from '../src/lib/siteExperience/compare';
-import { introMediaReferences } from '../src/lib/siteExperience/intro';
+import { homepageMediaIds, homepageMediaReferences } from '../src/lib/siteExperience/media';
 import { SITE_AREAS, type SiteArea, type SiteExperienceDocs } from '../src/lib/siteExperience/types';
 
 export type AreaState = {
@@ -94,10 +94,19 @@ export class SiteExperienceError extends Error { constructor(message: string, pu
 
 async function checkIntroImages(area: SiteArea, doc: unknown) {
   if (area !== 'homepage') return;
-  const ids = [...new Set(introMediaReferences(doc).map((s) => s.mediaId))];
+  const ids = homepageMediaIds(doc);
   if (!ids.length) return;
   const images = await prisma.mediaItem.findMany({ where: { id: { in: ids }, copyrightReview: { not: 'restricted' } }, select: { id: true } });
-  if (images.length !== ids.length) throw new SiteExperienceError('A banner image is missing or copyright-restricted. Choose another image from Media Library.');
+  if (images.length === ids.length) return;
+  // SS-DEV-03D: the same rule covers section background images, and the message
+  // names which kind of image is at fault. Enforced here, server-side, not only
+  // by the CMS picker.
+  const usable = new Set(images.map((i) => i.id));
+  const bad = homepageMediaReferences(doc).filter((r) => !usable.has(r.mediaId));
+  const background = bad.some((r) => r.role === 'background');
+  throw new SiteExperienceError(background
+    ? 'A section background image is missing or copyright-restricted. Choose another image from Media Library.'
+    : 'A banner image is missing or copyright-restricted. Choose another image from Media Library.');
 }
 
 /** PHASE R: "category" sources must name an existing (database) Article Type. */

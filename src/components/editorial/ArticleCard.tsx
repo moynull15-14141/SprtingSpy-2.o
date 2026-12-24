@@ -13,16 +13,42 @@ import type { ArticleSummary } from '../../../server/services/public/content';
 import { MetadataRow } from '../ui/MetadataRow';
 import { CardImage } from './CardImage';
 import { ResponsiveImage } from './ResponsiveImage';
+import type { SectionCards } from '../../lib/siteExperience/types';
 
 interface ArticleCardProps {
   article: ArticleSummary;
   variant?: 'lead' | 'standard' | 'compact';
   className?: string;
+  /**
+   * SS-DEV-03D: optional appearance from the section that owns this card.
+   * Every flag defaults to shown, so an unconfigured card is unchanged.
+   */
+  cards?: SectionCards;
 }
 
 const stretched = 'after:absolute after:inset-0 after:content-[""] focus:outline-none';
 
-export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'standard', className = '' }) => {
+/**
+ * Aspect ratios as literal class names, looked up — never composed. Tailwind
+ * sees each of these strings in this file, so all four are generated.
+ */
+const ASPECT: Record<NonNullable<SectionCards['aspect']>, string> = {
+  auto: '',
+  square: 'aspect-square',
+  '4-3': 'aspect-[4/3]',
+  '16-9': 'aspect-video',
+};
+
+export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'standard', className = '', cards }) => {
+  // Absent means shown: a card with no configuration renders what it always did.
+  const on = (key: keyof SectionCards) => cards?.[key] !== false;
+  const showImage = on('showImage');
+  const showExcerpt = on('showExcerpt');
+  const showSport = on('showSport');
+  const showType = on('showType');
+  const author = on('showAuthor') ? article.authorName : null;
+  const reading = on('showReadingTime') ? `${article.readingTimeMinutes} min read` : null;
+  const aspectFor = (fallback: string) => (cards?.aspect && cards.aspect !== 'auto' ? ASPECT[cards.aspect] : fallback);
   const formattedDate = new Date(article.publishedAt).toLocaleDateString('en-GB', {
     day: 'numeric',
     month: 'short',
@@ -36,32 +62,38 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
         className={`group relative py-3 border-b border-stone-200 dark:border-stone-800/80 cursor-pointer hover:bg-stone-50/50 dark:hover:bg-stone-900/40 transition-colors ${className}`}
       >
         <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-500 font-semibold mb-1">
-          <span>{article.sportName}</span>
-          {article.eventShortName && (
+          {showSport && <span>{article.sportName}</span>}
+          {showSport && article.eventShortName && (
             <>
               <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">/</span>
               <span>{article.eventShortName}</span>
             </>
           )}
-          <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>
-          <span className="text-stone-500 dark:text-stone-400 font-normal">{article.articleType}</span>
+          {showSport && showType && <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>}
+          {showType && <span className="text-stone-500 dark:text-stone-400 font-normal">{article.articleType}</span>}
         </div>
         <h4 className="text-sm md:text-base font-semibold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-snug">
           <Link href={article.url} className={stretched} data-content-type="article" data-content-id={article.id}>{article.title}</Link>
         </h4>
         <div className="mt-1.5">
-          <MetadataRow items={[article.authorName, formattedDate, `${article.readingTimeMinutes} min read`]} size="xs" />
+          <MetadataRow items={[author, on('showDate') ? formattedDate : null, reading]} size="xs" />
         </div>
       </article>
     );
   }
 
   if (variant === 'lead') {
+    // SS-DEV-03D: a defined no-image arrangement. The 12-column split exists to
+    // seat the image; without one the text takes the full width rather than
+    // leaving an empty column.
+    const leadGrid = showImage
+      ? 'group relative grid grid-cols-1 lg:grid-cols-12 gap-6 p-6'
+      : 'group relative grid grid-cols-1 gap-6 p-6';
     return (
       <article
-        className={`group relative grid grid-cols-1 lg:grid-cols-12 gap-6 p-6 rounded-2xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/90 shadow-sm hover:shadow-md transition-all cursor-pointer ${className}`}
+        className={`${leadGrid} rounded-2xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/90 shadow-sm hover:shadow-md transition-all cursor-pointer ${className}`}
       >
-        <div className="lg:col-span-7 overflow-hidden rounded-xl bg-stone-100 dark:bg-stone-900 aspect-video relative">
+        {showImage && <div className={`lg:col-span-7 overflow-hidden rounded-xl bg-stone-100 dark:bg-stone-900 ${aspectFor('aspect-video')} relative`}>
           {article.image ? (
             <ResponsiveImage
               asset={article.image}
@@ -83,24 +115,24 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
             }
           />
           )}
-        </div>
+        </div>}
 
-        <div className="lg:col-span-5 flex flex-col justify-between py-1">
+        <div className={showImage ? 'lg:col-span-5 flex flex-col justify-between py-1' : 'flex flex-col justify-between py-1'}>
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-500 uppercase tracking-wider mb-2">
-              <span>{article.sportName}</span>
-              {article.editionYear && <span>{article.editionYear}</span>}
-              <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>
-              <span className="text-stone-500 dark:text-stone-400 font-normal normal-case">{article.articleType}</span>
+              {showSport && <span>{article.sportName}</span>}
+              {showSport && article.editionYear && <span>{article.editionYear}</span>}
+              {showSport && showType && <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>}
+              {showType && <span className="text-stone-500 dark:text-stone-400 font-normal normal-case">{article.articleType}</span>}
             </div>
             <h2 className="font-serif text-2xl lg:text-3xl font-bold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-tight">
               <Link href={article.url} className={stretched} data-content-type="article" data-content-id={article.id}>{article.title}</Link>
             </h2>
-            <p className="mt-3 text-sm text-stone-600 dark:text-stone-400 line-clamp-3 leading-relaxed">{article.excerpt}</p>
+            {showExcerpt && <p className="mt-3 text-sm text-stone-600 dark:text-stone-400 line-clamp-3 leading-relaxed">{article.excerpt}</p>}
           </div>
 
           <div className="mt-6 pt-4 border-t border-stone-100 dark:border-stone-800/80">
-            <MetadataRow items={[article.authorName, formattedDate, `${article.readingTimeMinutes} min read`]} size="xs" />
+            <MetadataRow items={[author, on('showDate') ? formattedDate : null, reading]} size="xs" />
           </div>
         </div>
       </article>
@@ -112,7 +144,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
     <article
       className={`group relative flex flex-col rounded-xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/80 overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer ${className}`}
     >
-      <div className="aspect-[4/3] bg-stone-100 dark:bg-stone-900 overflow-hidden relative">
+      {showImage && <div className={`${aspectFor('aspect-[4/3]')} bg-stone-100 dark:bg-stone-900 overflow-hidden relative`}>
         {article.image ? (
           <ResponsiveImage
             asset={article.image}
@@ -133,31 +165,31 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
           }
         />
         )}
-      </div>
+      </div>}
 
       <div className="p-4 flex-1 flex flex-col justify-between">
         <div>
           <div className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-500 font-semibold mb-1.5">
-            <span>{article.sportName}</span>
-            {article.eventShortName && (
+            {showSport && <span>{article.sportName}</span>}
+            {showSport && article.eventShortName && (
               <>
                 <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">/</span>
                 <span>{article.eventShortName}</span>
               </>
             )}
-            <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>
-            <span className="text-stone-500 dark:text-stone-400 font-normal">{article.articleType}</span>
+            {showSport && showType && <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>}
+            {showType && <span className="text-stone-500 dark:text-stone-400 font-normal">{article.articleType}</span>}
           </div>
 
           <h3 className="font-serif text-lg font-semibold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-snug line-clamp-2">
             <Link href={article.url} className={stretched} data-content-type="article" data-content-id={article.id}>{article.title}</Link>
           </h3>
 
-          <p className="mt-2 text-xs text-stone-600 dark:text-stone-400 line-clamp-2 leading-relaxed">{article.excerpt}</p>
+          {showExcerpt && <p className="mt-2 text-xs text-stone-600 dark:text-stone-400 line-clamp-2 leading-relaxed">{article.excerpt}</p>}
         </div>
 
         <div className="mt-4 pt-3 border-t border-stone-100 dark:border-stone-800/80">
-          <MetadataRow items={[article.authorName, formattedDate, `${article.readingTimeMinutes} min read`]} size="xs" />
+          <MetadataRow items={[author, on('showDate') ? formattedDate : null, reading]} size="xs" />
         </div>
       </div>
     </article>

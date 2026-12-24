@@ -19,13 +19,26 @@ import { GlobalBlock } from '../components/site/GlobalBlocks';
 import { SiteLink } from '../components/site/SiteLink';
 import { IntroBanner } from '../components/site/IntroBanner';
 import { SectionShell } from '../components/site/SectionShell';
+import { ItemGrid } from '../components/site/ItemGrid';
 import { SectionHeader, eyebrowClass } from '../components/site/SectionHeader';
+import { hasContainer, hasMobile } from '../components/site/SectionShell';
 import { BRANDING } from '../config/branding';
 import { absoluteUrl } from '../lib/paths';
 import type { ResolvedSection } from '../../server/services/public/siteLayout';
-import type { HomeSection } from '../lib/siteExperience/types';
+import type { HomeSection, SectionCards } from '../lib/siteExperience/types';
 import { HOMEPAGE_H1 } from '../lib/siteExperience/defaults';
 import { DEFAULT_ARCHIVE_LABEL, DEFAULT_SIDEBAR_HEADING, resolveDescription, resolveViewAll } from '../lib/siteExperience/header';
+
+/**
+ * SS-DEV-03D: `auto` — and no configuration at all — keeps the variant the
+ * layout already chose. `lead`, `standard` and `compact` override it, and the
+ * validator only accepts the field on the card grid layout, where every card
+ * is a peer and any one variant renders coherently.
+ */
+function variantOf(cards: SectionCards | undefined, fallback: 'lead' | 'standard' | 'compact') {
+  const v = cards?.variant;
+  return !v || v === 'auto' ? fallback : v;
+}
 
 function Section({ section, firstHeading, atTop }: { section: ResolvedSection; firstHeading: boolean; atTop: boolean }) {
   // SS-DEV-02E: an article section reaches the renderer with no articles only
@@ -37,7 +50,7 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
       ? (section.section as Extract<HomeSection, { type: 'featured' }>).label
       : (section.section as Extract<HomeSection, { type: 'articles' }>).title;
     return (
-      <SectionShell id={section.id} container={section.section.container} label={heading || 'Stories'}>
+      <SectionShell id={section.id} container={section.section.container} mobile={section.section.mobile} label={heading || 'Stories'}>
         {heading && <p className={`${eyebrowClass} mb-3`}>{heading}</p>}
         <p className="text-sm text-stone-600 dark:text-stone-400">{section.emptyMessage}</p>
       </SectionShell>
@@ -47,8 +60,20 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
     case 'adSlot':
       return <AdSlot id={section.slot} />;
 
-    case 'block':
-      return <GlobalBlock block={section.block} />;
+    case 'block': {
+      // SS-DEV-03D D.2: a global block can use the shared container and mobile
+      // overrides, but its interior is still entirely the block's own — the
+      // shell only wraps it, and with no configuration no shell is rendered at
+      // all, so an unconfigured block is byte-identical to before.
+      const s = section.section;
+      const block = <GlobalBlock block={section.block} />;
+      if (!hasContainer(s.container) && !hasMobile(s.mobile)) return block;
+      return (
+        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} label={section.block.name}>
+          {block}
+        </SectionShell>
+      );
+    }
 
     case 'intro':
       return <IntroBanner section={section.section} image={section.image} firstHeading={firstHeading} atTop={atTop} />;
@@ -57,15 +82,15 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
       const s = section.section as Extract<HomeSection, { type: 'featured' }>;
       const [lead, ...others] = section.articles;
       return (
-        <SectionShell id={s.id} container={s.container} label={s.label || 'Featured stories'}>
+        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} label={s.label || 'Featured stories'}>
           <SectionHeader id={s.id} eyebrow={s.label} title="" variant="label" config={s.header}
             description={resolveDescription(s.type, s.header)} link={resolveViewAll(s.type, s.header)} />
-          {s.layout === 'grid' ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">{section.articles.map((a) => <ArticleCard key={a.id} article={a} variant="standard" />)}</div> : <>
-          <div className="mb-6"><ArticleCard article={lead} variant="lead" /></div>
+          {s.layout === 'grid' ? <ItemGrid base="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" grid={s.grid} mobile={s.mobile}>{section.articles.map((a) => <ArticleCard key={a.id} article={a} variant={variantOf(s.cards, 'standard')} cards={s.cards} />)}</ItemGrid> : <>
+          <div className="mb-6"><ArticleCard article={lead} variant="lead" cards={s.cards} /></div>
           {others.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {others.map((a) => <ArticleCard key={a.id} article={a} variant="standard" />)}
-            </div>
+            <ItemGrid base="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" grid={s.grid} mobile={s.mobile}>
+              {others.map((a) => <ArticleCard key={a.id} article={a} variant="standard" cards={s.cards} />)}
+            </ItemGrid>
           )}
           </>}
         </SectionShell>
@@ -84,20 +109,22 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
           ? s.header.archiveCta ?? null
           : s.moreLink && { label: DEFAULT_ARCHIVE_LABEL, href: s.moreLink.href };
         return (
-          <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`}>
+          <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
             <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={link} config={s.header}
               description={resolveDescription(s.type, s.header)} />
-            {leadArticle && <div className="mb-8"><ArticleCard article={leadArticle} variant="lead" /></div>}
+            {leadArticle && <div className="mb-8"><ArticleCard article={leadArticle} variant="lead" cards={s.cards} /></div>}
             {rest.length > 0 && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-6">
-                  {secondary.map((a) => <ArticleCard key={a.id} article={a} variant="standard" />)}
-                </div>
+                {/* The 8/4 split and the 2-up secondary grid are this layout's
+                    definition, so only the gaps are configurable here. */}
+                <ItemGrid base="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-6" grid={s.grid} mobile={s.mobile}>
+                  {secondary.map((a) => <ArticleCard key={a.id} article={a} variant="standard" cards={s.cards} />)}
+                </ItemGrid>
                 <div className="lg:col-span-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] p-5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-stone-900 dark:text-stone-200 mb-4 pb-2 border-b border-stone-100 dark:border-stone-800">{s.header?.sidebarHeading ?? DEFAULT_SIDEBAR_HEADING}</h3>
                   <div className="divide-y divide-stone-100 dark:divide-stone-800/80">
                     {compact.length > 0
-                      ? compact.map((a) => <ArticleCard key={a.id} article={a} variant="compact" />)
+                      ? compact.map((a) => <ArticleCard key={a.id} article={a} variant="compact" cards={s.cards} />)
                       : <p className="text-xs text-stone-500 py-3 dark:text-stone-400">Explore additional sport sections below.</p>}
                   </div>
                   {archive && (
@@ -112,16 +139,16 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
         );
       }
       return (
-        <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`}>
+        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
           <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={link} config={s.header}
             description={resolveDescription(s.type, s.header)} />
           {s.layout === 'grid' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {section.articles.map((a) => <ArticleCard key={a.id} article={a} variant="standard" />)}
-            </div>
+            <ItemGrid base="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" grid={s.grid} mobile={s.mobile}>
+              {section.articles.map((a) => <ArticleCard key={a.id} article={a} variant={variantOf(s.cards, 'standard')} cards={s.cards} />)}
+            </ItemGrid>
           ) : (
             <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] px-5 divide-y divide-stone-100 dark:divide-stone-800/80">
-              {section.articles.map((a) => <ArticleCard key={a.id} article={a} variant="compact" />)}
+              {section.articles.map((a) => <ArticleCard key={a.id} article={a} variant="compact" cards={s.cards} />)}
             </div>
           )}
         </SectionShell>
@@ -131,12 +158,12 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
     case 'featuredEvents': {
       const s = section.section;
       return (
-        <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`}>
+        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
           <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={resolveViewAll(s.type, s.header)} config={s.header}
             description={resolveDescription(s.type, s.header)} />
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {section.events.map((evt) => <EventCard key={evt.id} event={evt} />)}
-          </div>
+          <ItemGrid base="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6" grid={s.grid} mobile={s.mobile}>
+            {section.events.map((evt) => <EventCard key={evt.id} event={evt} cards={s.cards} />)}
+          </ItemGrid>
         </SectionShell>
       );
     }
@@ -144,12 +171,12 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
     case 'sportsGrid': {
       const s = section.section;
       return (
-        <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`}>
+        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
           <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={resolveViewAll(s.type, s.header)} config={s.header}
             description={resolveDescription(s.type, s.header)} />
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {section.sports.map((sp) => <SportTile key={sp.id} sport={sp} />)}
-          </div>
+          <ItemGrid base="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4" grid={s.grid} mobile={s.mobile}>
+            {section.sports.map((sp) => <SportTile key={sp.id} sport={sp} cards={s.cards} />)}
+          </ItemGrid>
         </SectionShell>
       );
     }
@@ -157,12 +184,12 @@ function Section({ section, firstHeading, atTop }: { section: ResolvedSection; f
     case 'upcomingEditions': {
       const s = section.section;
       return (
-        <SectionShell id={s.id} container={s.container} labelledBy={`${s.id}-heading`} className="rounded-2xl bg-stone-100 dark:bg-stone-900/60 p-6 sm:p-8 border border-stone-200 dark:border-stone-800">
+        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`} className="rounded-2xl bg-stone-100 dark:bg-stone-900/60 p-6 sm:p-8 border border-stone-200 dark:border-stone-800">
           <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} variant="panel" config={s.header}
             description={resolveDescription(s.type, s.header)} link={resolveViewAll(s.type, s.header)} />
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {section.editions.map((ed) => <UpcomingEditionCard key={ed.id} edition={ed} />)}
-          </div>
+          <ItemGrid base="grid grid-cols-1 md:grid-cols-3 gap-6" grid={s.grid} mobile={s.mobile}>
+            {section.editions.map((ed) => <UpcomingEditionCard key={ed.id} edition={ed} cards={s.cards} />)}
+          </ItemGrid>
         </SectionShell>
       );
     }

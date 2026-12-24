@@ -11,7 +11,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { mediaStorage } from './storage';
 import { processUpload } from './processing';
 import { mediaUrl, type MediaVariant } from '../../src/lib/media';
-import { introMediaReferences } from '../../src/lib/siteExperience/intro';
+import { homepageMediaReferences } from '../../src/lib/siteExperience/media';
 
 export const COPYRIGHT_REVIEW_STATES = ['pending', 'reviewed', 'restricted'] as const;
 
@@ -177,7 +177,8 @@ export async function mediaUsageMap(options: {articleWhere?: Prisma.ArticleWhere
   }
   if (site) for (const state of ['draft', 'published', 'scheduled'] as const) {
     if (options.publicSiteOnly && state !== 'published') continue;
-    for (const ref of introMediaReferences(site[state])) map[ref.mediaId]?.push({ kind: 'site', id: `homepage:${state}:${ref.id}`, title: `Homepage ${state}: ${ref.title}`, role: 'image' });
+    // SS-DEV-03D: intro banners and section background images alike.
+    for (const ref of homepageMediaReferences(site[state])) map[ref.mediaId]?.push({ kind: 'site', id: `homepage:${state}:${ref.id}:${ref.role}`, title: `Homepage ${state}: ${ref.title}${ref.role === 'background' ? ' (background)' : ''}`, role: 'image' });
   }
   return map;
 }
