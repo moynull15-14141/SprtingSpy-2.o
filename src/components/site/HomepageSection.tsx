@@ -6,9 +6,14 @@
  * page instead of a second engine. The only difference is the ad placement:
  * `AdSlot` is an async server component, so the caller renders it (the public
  * page) or a labelled placeholder (the preview).
+ *
+ * Deliberately carries NO 'use client' directive. It is imported by a server
+ * component (the public homepage) and by a client one (the CMS preview), and a
+ * module with no directive compiles into whichever graph imports it. A
+ * directive here would make the public homepage's whole section tree a client
+ * boundary and ship its cards as JavaScript: a page-weight regression for no
+ * benefit. It imports nothing server-only, which is what makes this safe.
  */
-
-'use client';
 
 import React from 'react';
 import { ArticleCard } from '../editorial/ArticleCard';
