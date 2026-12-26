@@ -19,7 +19,7 @@ import {
   SELECTION_MODES, EVENT_SCOPES, EVENT_SORTS, SPORT_SORTS, EDITION_SORTS, EDITION_TIMINGS,
   EVENT_SELECTION_FIELDS, SPORT_SELECTION_FIELDS, EDITION_SELECTION_FIELDS, TIMELINE_SELECTION_FIELDS, SELECTION_TYPES,
 } from './types';
-import { CONTAINER_FIELDS, cardFieldsFor, headerFieldsFor, mobileFieldsFor } from './applicability';
+import { CONTAINER_FIELDS, cardFieldsFor, cardVariantsFor, headerFieldsFor, mobileFieldsFor } from './applicability';
 import { validateSafeUrl } from '../../../server/validation';
 
 export class ConfigError extends Error {}
@@ -435,13 +435,13 @@ function sectionContainer(v: unknown, path: string, allowed: readonly (keyof Sec
  * card can honour, so an unsupported toggle is rejected rather than stored as
  * a control that does nothing.
  */
-function sectionCards(v: unknown, path: string, allowed: readonly (keyof SectionCards)[]): SectionCards {
+function sectionCards(v: unknown, path: string, allowed: readonly (keyof SectionCards)[], variants: readonly string[] = CARD_VARIANTS): SectionCards {
   const o = objOpt(v, path, [], allowed as unknown as string[]);
   const has = (k: keyof SectionCards) => Object.hasOwn(o, k);
   const flags = ['showImage', 'showExcerpt', 'showAuthor', 'showDate', 'showReadingTime', 'showSport', 'showType', 'showDescription', 'showVenue', 'showTagline', 'showEventCount', 'showArticleCount', 'showPurse', 'showDates'] as const;
   return {
     ...(has('presentation') ? { presentation: oneOf(o.presentation, `${path}.presentation`, CARD_PRESENTATIONS) } : {}),
-    ...(has('variant') ? { variant: oneOf(o.variant, `${path}.variant`, CARD_VARIANTS) } : {}),
+    ...(has('variant') ? { variant: oneOf(o.variant, `${path}.variant`, variants) as SectionCards['variant'] } : {}),
     ...(has('aspect') ? { aspect: oneOf(o.aspect, `${path}.aspect`, CARD_ASPECTS) } : {}),
     ...Object.fromEntries(flags.filter((f) => has(f)).map((f) => [f, bool(o[f], `${path}.${f}`)])),
   };
@@ -562,7 +562,7 @@ function section(v: unknown, path: string): HomeSection {
     const o = obj(v, path, ['id', 'type', 'enabled', ...keys, ...containerKey, ...headerKey, ...cardsKey, ...gridKey, ...mobileKey, ...selectionKey]);
     const container = containerKey.length ? { container: sectionContainer(o.container, `${path}.container`, containerFields) } : {};
     const header = headerKey.length ? { header: sectionHeader(o.header, `${path}.header`, headerFieldsFor(type)) } : {};
-    const cards = cardsKey.length ? { cards: sectionCards(o.cards, `${path}.cards`, cardFieldsFor(type)) } : {};
+    const cards = cardsKey.length ? { cards: sectionCards(o.cards, `${path}.cards`, cardFieldsFor(type), cardVariantsFor(type)) } : {};
     const grid = gridKey.length ? { grid: sectionGrid(o.grid, `${path}.grid`) } : {};
     const mobile = mobileKey.length ? { mobile: sectionMobile(o.mobile, `${path}.mobile`, mobileFieldsFor(type)) } : {};
     const selection = selectionKey.length ? { selection: selectionFor(type, o.selection, `${path}.selection`)! } : {};
@@ -581,7 +581,20 @@ function section(v: unknown, path: string): HomeSection {
     case 'featuredEvents': case 'upcomingEditions': { const { o, ...b } = base(['eyebrow', 'title', 'count']); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true), count: int(o.count, `${path}.count`, 1, 12) } as HomeSection; }
     case 'editionTimeline': { const { o, ...b } = base(['eyebrow', 'title', 'count']); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true), count: int(o.count, `${path}.count`, 1, 12) } as HomeSection; }
     case 'sportsGrid': { const { o, ...b } = base(['eyebrow', 'title']); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true) } as HomeSection; }
-    case 'block': { const { o, ...b } = base(['blockId']); return { ...b, type, blockId: id(o.blockId, `${path}.blockId`) }; }
+    // SS-DEV-04E: a block section may carry an editorial eyebrow and ask for
+    // the editorial dress. Both are accepted as keys only when the stored
+    // document actually carries them, so every document saved before this
+    // phase validates and renders exactly as it did.
+    case 'block': {
+      const hasEyebrow = Object.hasOwn(v as Obj, 'eyebrow');
+      const hasPresentation = Object.hasOwn(v as Obj, 'presentation');
+      const { o, ...b } = base(['blockId', ...(hasEyebrow ? ['eyebrow'] : []), ...(hasPresentation ? ['presentation'] : [])]);
+      return {
+        ...b, type, blockId: id(o.blockId, `${path}.blockId`),
+        ...(hasEyebrow ? { eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80) } : {}),
+        ...(hasPresentation ? { presentation: oneOf(o.presentation, `${path}.presentation`, CARD_PRESENTATIONS) } : {}),
+      };
+    }
     case 'adSlot': { const { o, ...b } = base(['slot']); return { ...b, type, slot: oneOf(o.slot, `${path}.slot`, ['HOMEPAGE_TOP', 'HOMEPAGE_MIDDLE'] as const) }; }
   }
 }

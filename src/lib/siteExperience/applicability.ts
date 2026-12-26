@@ -12,7 +12,7 @@
  */
 
 import {
-  ARTICLE_CARD_FIELDS, ARTICLES_HEADER_FIELDS, BLOCK_MOBILE_FIELDS, EDITION_CARD_FIELDS, EVENT_CARD_FIELDS,
+  ARTICLE_CARD_FIELDS, ARTICLES_HEADER_FIELDS, BLOCK_MOBILE_FIELDS, CARD_VARIANTS, EDITION_CARD_FIELDS, EVENT_CARD_FIELDS, EVENT_CARD_VARIANTS,
   EVENT_HEADER_FIELDS, FEATURED_HEADER_FIELDS, GRID_FIELDS, INTRO_CONTAINER_FIELDS, INTRO_MOBILE_FIELDS,
   MOBILE_FIELDS, NO_CARD_TYPES, NO_CONTAINER_TYPES, NO_GRID_TYPES, NO_HEADER_TYPES, SPORT_TILE_FIELDS, TIMELINE_CARD_FIELDS,
   type HomeSectionType, type SectionCards, type SectionContainer, type SectionGrid, type SectionHeaderConfig, type SectionMobile,
@@ -40,6 +40,16 @@ export function cardFieldsFor(type: HomeSectionType): readonly (keyof SectionCar
   if (type === 'editionTimeline') return TIMELINE_CARD_FIELDS;
   return EDITION_CARD_FIELDS;
 }
+
+/**
+ * SS-DEV-04E: which values a section type's `cards.variant` accepts. The field
+ * key is shared, the vocabularies are not: an article card takes a shape
+ * (`lead`, `standard`, `compact`), an event card takes a dress (`classic`,
+ * `overlay`). One table, so the validator, the preset narrower and the editor
+ * all answer the same way.
+ */
+export const cardVariantsFor = (type: HomeSectionType): readonly string[] =>
+  type === 'featuredEvents' ? EVENT_CARD_VARIANTS : CARD_VARIANTS;
 
 export const gridFieldsFor = (type: HomeSectionType): readonly (keyof SectionGrid)[] =>
   (NO_GRID_TYPES as readonly string[]).includes(type) ? [] : GRID_FIELDS;

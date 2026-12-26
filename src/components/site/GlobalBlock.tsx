@@ -12,8 +12,43 @@ import React from 'react';
 import type { ResolvedBlock } from '../../../server/services/public/siteLayout';
 import { ArticleCard } from '../editorial/ArticleCard';
 import { SiteLink } from './SiteLink';
+import styles from './GlobalBlock.module.css';
 
-export function GlobalBlock({ block }: { block: ResolvedBlock }) {
+/**
+ * SS-DEV-04E: `presentation` and `eyebrow` come from the owning homepage
+ * section, never from the block document — the Global Blocks architecture is
+ * not expanded. Both are absent everywhere else the renderer is used (the
+ * other placements and routes), so those keep the classic panel byte for byte.
+ */
+export function GlobalBlock({ block, presentation, eyebrow }: {
+  block: ResolvedBlock;
+  presentation?: 'classic' | 'editorial';
+  eyebrow?: string;
+}) {
+  if (presentation === 'editorial') {
+    return (
+      <aside aria-label={block.title || block.name} data-block-id={block.id} data-presentation="editorial" className={`min-w-0 break-words ${styles.block}`}>
+        {block.type === 'featuredStory' && block.article ? (
+          <div className={styles.story}>
+            {eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}
+            {block.title && <h2 className={styles.heading}>{block.title}</h2>}
+            <ArticleCard article={block.article} variant="compact" />
+          </div>
+        ) : (
+          <>
+            {eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}
+            {block.title && <h2 className={styles.heading}>{block.title}</h2>}
+            {block.text && <p className={styles.text}>{block.text}</p>}
+            {block.type === 'cta' && block.cta && (
+              <SiteLink href={block.cta.href} className={styles.cta}>
+                {block.cta.label} <span aria-hidden="true">&rarr;</span>
+              </SiteLink>
+            )}
+          </>
+        )}
+      </aside>
+    );
+  }
   return (
     <aside aria-label={block.title || block.name} data-block-id={block.id} className="min-w-0 break-words rounded-2xl border border-amber-200 bg-amber-50/60 p-5 sm:p-6 dark:border-amber-900/60 dark:bg-amber-950/20">
       {block.type === 'featuredStory' && block.article ? (

@@ -250,9 +250,23 @@ export const CARD_ASPECTS = ['auto', 'square', '4-3', '16-9'] as const;
  * byte-identically and every non-homepage consumer is untouched.
  */
 export const CARD_PRESENTATIONS = ['classic', 'editorial'] as const;
+/**
+ * SS-DEV-04E: how an EVENT card is dressed. A separate value list from
+ * `CARD_VARIANTS`, which names the shapes an *article* card takes, because the
+ * two cards have nothing in common beyond the field key.
+ *   classic — the bordered information panel the site has always rendered.
+ *   overlay — the premium image-led card: photography, a gradient scrim and
+ *             the title over it; a typographic plate when no eligible image
+ *             exists, which is the normal case today.
+ * Absent means `classic`, so a stored document renders byte-identically and
+ * the event cards on `/events/`, a sport hub and an event page — which pass no
+ * `cards` at all — are untouched.
+ */
+export const EVENT_CARD_VARIANTS = ['classic', 'overlay'] as const;
 export interface SectionCards {
-  /** Article cards: 'auto' keeps the variant the layout already chooses. */
-  variant?: (typeof CARD_VARIANTS)[number];
+  /** Article cards: 'auto' keeps the variant the layout already chooses.
+   *  Event cards (SS-DEV-04E): `classic` or `overlay`. */
+  variant?: (typeof CARD_VARIANTS)[number] | (typeof EVENT_CARD_VARIANTS)[number];
   /** Article cards (SS-DEV-04C): the dress, not the contents. Absent = classic. */
   presentation?: (typeof CARD_PRESENTATIONS)[number];
   aspect?: (typeof CARD_ASPECTS)[number];
@@ -275,7 +289,9 @@ export interface SectionCards {
   showDates?: boolean;
 }
 export const ARTICLE_CARD_FIELDS = ['presentation', 'variant', 'aspect', 'showImage', 'showExcerpt', 'showAuthor', 'showDate', 'showReadingTime', 'showSport', 'showType'] as const;
-export const EVENT_CARD_FIELDS = ['showDescription', 'showVenue'] as const;
+/** SS-DEV-04E: `variant` chooses classic or overlay; `showImage` suppresses
+ *  the photography inside the overlay without leaving the variant. */
+export const EVENT_CARD_FIELDS = ['variant', 'showImage', 'showDescription', 'showVenue'] as const;
 export const SPORT_TILE_FIELDS = ['showTagline', 'showEventCount', 'showArticleCount'] as const;
 export const EDITION_CARD_FIELDS = ['showVenue', 'showPurse', 'showDates'] as const;
 /** SS-DEV-04D: a timeline card is an edition card that can also carry editorial photography. */
@@ -535,7 +551,7 @@ export type HomeSection =
   | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string; selection?: SportSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
   | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number; selection?: EditionSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
   | (SectionBase & { type: 'editionTimeline'; eyebrow: string; title: string; count: number; selection?: TimelineSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
-  | (SectionBase & { type: 'block'; blockId: string; container?: SectionContainer; mobile?: SectionMobile })
+  | (SectionBase & { type: 'block'; blockId: string; eyebrow?: string; presentation?: (typeof CARD_PRESENTATIONS)[number]; container?: SectionContainer; mobile?: SectionMobile })
   | (SectionBase & { type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE' });
 
 export type HomeSectionType = HomeSection['type'];

@@ -78,7 +78,7 @@ type WithBackground = { background?: MediaAsset | null };
 export type ResolvedSection =
   | { id: string; type: 'intro'; section: Extract<HomeSection, { type: 'intro' }>; image: MediaAsset | null }
   | ({ id: string; type: 'featured' | 'articles'; section: Extract<HomeSection, { type: 'featured' | 'articles' }>; articles: ArticleSummary[]; total: number; emptyMessage?: string } & WithBackground)
-  | ({ id: string; type: 'featuredEvents'; section: Extract<HomeSection, { type: 'featuredEvents' }>; events: EventSummary[]; emptyMessage?: string } & WithBackground)
+  | ({ id: string; type: 'featuredEvents'; section: Extract<HomeSection, { type: 'featuredEvents' }>; events: FeaturedEvent[]; emptyMessage?: string } & WithBackground)
   | ({ id: string; type: 'sportsGrid'; section: Extract<HomeSection, { type: 'sportsGrid' }>; sports: (ReturnType<typeof toSport> & { articleCount: number; eventCount: number })[]; emptyMessage?: string } & WithBackground)
   | ({ id: string; type: 'upcomingEditions'; section: Extract<HomeSection, { type: 'upcomingEditions' }>; editions: (ReturnType<typeof toEdition> & { sportName: string; url: string })[]; emptyMessage?: string } & WithBackground)
   | ({
@@ -98,6 +98,16 @@ export type ResolvedSection =
  * else its parent event's, else null — the renderer draws its editorial plate
  * for null rather than the resolver inventing one.
  */
+/**
+ * SS-DEV-04E: one event as the homepage renders it — the existing public
+ * `EventSummary`, plus the eligible Media Library asset its overlay card
+ * needs. The asset is resolved here, in the page's single batched media
+ * lookup, and nowhere else: `summarizeEvents` is shared with `/events/`, a
+ * sport hub and an event page, none of which render imagery, so none of them
+ * pays for a lookup it would not use.
+ */
+export type FeaturedEvent = EventSummary & { image: MediaAsset | null };
+
 export type TimelineEdition = ReturnType<typeof toEdition> & {
   sportName: string;
   url: string;
@@ -265,9 +275,14 @@ export async function getHomepageSections(
   // image. An id absent from the result simply has no image, so a restricted,
   // deleted or unpublished asset falls through to the next candidate and then
   // to the renderer's editorial plate.
-  const timelineMediaIds = [...new Set([...timelineRows.flatMap(([, rows]) => rows), ...timelinePickRows.flatMap(([, rows]) => rows)]
-    .flatMap((r) => [r.featuredMediaId, r.event?.featuredMediaId])
-    .filter((id): id is string => !!id))];
+  // SS-DEV-04E folds the featured events' own artwork into the same lookup,
+  // so an image-led events band costs no query of its own and never one per
+  // event.
+  const sectionMediaIds = [...new Set([
+    ...[...timelineRows.flatMap(([, rows]) => rows), ...timelinePickRows.flatMap(([, rows]) => rows)]
+      .flatMap((r) => [r.featuredMediaId, r.event?.featuredMediaId]),
+    ...(has('featuredEvents') ? allEventRows.map((r) => r.featuredMediaId) : []),
+  ].filter((id): id is string => !!id))];
   const [eventSummaries, counts, timelineMedia] = await Promise.all([
     summarizeEvents(allEventRows),
     has('sportsGrid')
@@ -276,8 +291,8 @@ export async function getHomepageSections(
           prisma.sportEvent.groupBy({ by: ['sportSlug'], where: visibleEventWhere(), _count: { _all: true } }),
         ])
       : Promise.resolve(null),
-    timelineMediaIds.length
-      ? prisma.mediaItem.findMany({ where: { id: { in: timelineMediaIds }, copyrightReview: { not: 'restricted' } } })
+    sectionMediaIds.length
+      ? prisma.mediaItem.findMany({ where: { id: { in: sectionMediaIds }, copyrightReview: { not: 'restricted' } } })
       : Promise.resolve([]),
   ]);
   const timelineMediaById = new Map(timelineMedia.map((m) => [m.id, toMediaAsset(m)]));
@@ -298,8 +313,12 @@ export async function getHomepageSections(
 
   const sportName = new Map(sportRows.map((s) => [s.slug, s.name]));
   // Summaries and edition rows, indexed once for every section to read.
-  const eventById = new Map(eventSummaries.map((e) => [e.id, e]));
-  const eventsForKey = new Map<string, EventSummary[]>(eventCandidateRows.map(([k, rows]) => [k, rows.map((r) => eventById.get(r.id)).filter((e): e is EventSummary => !!e)]));
+  // SS-DEV-04E: every event the page could show carries its eligible image.
+  // An id missing from the lookup — restricted, deleted or never set — simply
+  // leaves `image` null, which is the overlay card's editorial-plate path.
+  const eventById = new Map<string, FeaturedEvent>(eventSummaries.map((e) =>
+    [e.id, { ...e, image: e.featuredMediaId ? timelineMediaById.get(e.featuredMediaId) ?? null : null }]));
+  const eventsForKey = new Map<string, FeaturedEvent[]>(eventCandidateRows.map(([k, rows]) => [k, rows.map((r) => eventById.get(r.id)).filter((e): e is FeaturedEvent => !!e)]));
   const editionsForKey = new Map(editionCandidates);
   const chosenEditionById = new Map(chosenEditionRows.map((r) => [r.id, r]));
   // SS-DEV-04D: the timeline's three result sets, indexed once for every
@@ -368,7 +387,7 @@ export async function getHomepageSections(
           mode: sel?.mode ?? 'auto',
           ids: sel?.eventIds ?? [],
           // A chosen event is eligible only if it passed the same visibility gate.
-          eligible: new Map<string, EventSummary>(chosenEventRows.flatMap((r) => { const e = eventById.get(r.id); return e ? [[r.id, e] as [string, EventSummary]] : []; })),
+          eligible: new Map<string, FeaturedEvent>(chosenEventRows.flatMap((r) => { const e = eventById.get(r.id); return e ? [[r.id, e] as [string, FeaturedEvent]] : []; })),
           automatic: eventsForKey.get(eventKey(sel)) ?? [],
           limit: s.count,
           exclude: sel?.exclude,

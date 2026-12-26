@@ -53,7 +53,10 @@ const isEditorial = (cards: SectionCards | undefined) => cards?.presentation ===
 
 function variantOf(cards: SectionCards | undefined, fallback: 'lead' | 'standard' | 'compact') {
   const v = cards?.variant;
-  return !v || v === 'auto' ? fallback : v;
+  // SS-DEV-04E: `variant` now also names an event-card dress. An article
+  // section never stores one — the validator rejects it — so anything that is
+  // not an article shape falls back, rather than reaching ArticleCard.
+  return v === 'lead' || v === 'standard' || v === 'compact' ? v : fallback;
 }
 
 export function HomepageSection({ section, firstHeading = false, atTop = false, linkMonths = true }: {
@@ -105,8 +108,11 @@ export function HomepageSection({ section, firstHeading = false, atTop = false, 
       // overrides, but its interior is still entirely the block's own — the
       // shell only wraps it, and with no configuration no shell is rendered at
       // all, so an unconfigured block is byte-identical to before.
+      // SS-DEV-04E: the editorial dress and the eyebrow are the SECTION's
+      // presentation fields, not the block's, so an unconfigured block section
+      // still renders the block exactly as before.
       const s = section.section;
-      const block = <GlobalBlock block={section.block} />;
+      const block = <GlobalBlock block={section.block} presentation={s.presentation} eyebrow={s.eyebrow} />;
       if (!hasContainer(s.container) && !hasMobile(s.mobile)) return block;
       return (
         <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} label={section.block.name}>

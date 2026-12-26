@@ -33,7 +33,7 @@ import {
   type HomeSection, type HomeSectionType, type SectionCards, type SectionContainer,
   type SectionGrid, type SectionHeaderConfig, type SectionMobile,
 } from './types';
-import { cardFieldsFor, containerFieldsFor, gridFieldsFor, headerFieldsFor, layoutRejects, mobileFieldsFor } from './applicability';
+import { cardFieldsFor, cardVariantsFor, containerFieldsFor, gridFieldsFor, headerFieldsFor, layoutRejects, mobileFieldsFor } from './applicability';
 
 /** The appearance groups a preset may write. */
 export interface PresetAppearance {
@@ -54,7 +54,9 @@ export type PresetHeader = Pick<SectionHeaderConfig, (typeof PRESET_HEADER_FIELD
 
 /** Editorial fields a preset must never touch, for the guard and its test. */
 export const EDITORIAL_FIELDS = ['id', 'type', 'enabled', 'eyebrow', 'title', 'text', 'label', 'layout', 'count',
-  'source', 'selection', 'moreLink', 'primaryCta', 'secondaryCta', 'appearance', 'blockId', 'slot'] as const;
+  // SS-DEV-04E: a block section's `presentation` is the placement's own
+  // editorial decision, not an appearance group, so a preset never writes it.
+  'source', 'selection', 'moreLink', 'primaryCta', 'secondaryCta', 'appearance', 'blockId', 'presentation', 'slot'] as const;
 
 export const APPEARANCE_GROUPS = ['container', 'header', 'cards', 'grid', 'mobile'] as const;
 export type AppearanceGroup = (typeof APPEARANCE_GROUPS)[number];
@@ -164,10 +166,23 @@ export function presetFor(section: HomeSection, preset: SectionPreset): PresetAp
   const type: HomeSectionType = section.type;
   const no = layoutRejects(layoutOf(section));
   const a = preset.appearance;
+  /*
+   * SS-DEV-04E: `cards.variant` is accepted by two section families with two
+   * different vocabularies — an article shape (`lead`, `standard`, `compact`)
+   * and an event dress (`classic`, `overlay`). Narrowing by field name alone
+   * would hand an article shape to an event card and produce a document the
+   * validator refuses, so a value this type cannot accept is narrowed away
+   * exactly like an unsupported field.
+   */
+  const narrowedCards = narrow(a.cards, cardFieldsFor(type) as readonly string[], no.cards);
+  const cards = narrowedCards && Object.hasOwn(narrowedCards, 'variant')
+    && !cardVariantsFor(type).includes(String((narrowedCards as Record<string, unknown>).variant))
+    ? (() => { const { variant: _drop, ...rest } = narrowedCards as Record<string, unknown>; return Object.keys(rest).length ? rest as typeof narrowedCards : undefined; })()
+    : narrowedCards;
   return {
     ...(narrow(a.container, containerFieldsFor(type)) ? { container: narrow(a.container, containerFieldsFor(type))! } : {}),
     ...(narrow(a.header, headerFieldsFor(type) as readonly string[]) ? { header: narrow(a.header, headerFieldsFor(type) as readonly string[])! } : {}),
-    ...(narrow(a.cards, cardFieldsFor(type) as readonly string[], no.cards) ? { cards: narrow(a.cards, cardFieldsFor(type) as readonly string[], no.cards)! } : {}),
+    ...(cards ? { cards } : {}),
     ...(narrow(a.grid, gridFieldsFor(type) as readonly string[], no.grid) ? { grid: narrow(a.grid, gridFieldsFor(type) as readonly string[], no.grid)! } : {}),
     ...(narrow(a.mobile, mobileFieldsFor(type) as readonly string[], no.mobile) ? { mobile: narrow(a.mobile, mobileFieldsFor(type) as readonly string[], no.mobile)! } : {}),
   };

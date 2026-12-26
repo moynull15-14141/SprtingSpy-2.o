@@ -111,8 +111,21 @@ function SectionFields({ s, set, blocks, document, unsaved }: { s: HomeSection; 
       <div className="grid gap-3 sm:grid-cols-2"><Text label="Eyebrow" value={s.eyebrow} max={80} onChange={(eyebrow) => set({ ...s, eyebrow })} /><Text label="Title" value={s.title} max={120} onChange={(title) => set({ ...s, title })} /></div>
     );
     case 'block': return (
-      <div>
+      <div className="space-y-3">
         <Select label="Block (only blocks placed on the homepage appear)" value={s.blockId} onChange={(blockId) => set({ ...s, blockId })} options={[['', '— choose —'], ...blocks.map((b): [string, string] => [b.id, `${b.name}${b.placements.includes('homepage') ? '' : ' (not placed on homepage)'}`])]} />
+        {/* SS-DEV-04E: how this placement presents the block. The block's own
+            heading, text and call to action stay in Global Blocks; only the
+            dress and the eyebrow above it belong to the placement. */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Select
+            label="Presentation"
+            value={s.presentation ?? ''}
+            onChange={(v) => { const { presentation: _drop, ...rest } = s; set(v === 'editorial' ? { ...rest, presentation: 'editorial' } : rest); }}
+            options={[['', 'Default (panel)'], ['editorial', 'Signature Editorial statement']]}
+          />
+          <Text label="Eyebrow (optional)" value={s.eyebrow ?? ''} max={80} onChange={(v) => { const { eyebrow: _drop, ...rest } = s; set(v ? { ...rest, eyebrow: v } : rest); }} />
+        </div>
+        <p className="text-[11px] text-stone-500 dark:text-stone-400">The Signature Editorial statement sets the block’s heading in the display serif over hairline rules, with the eyebrow above it. The block’s wording is edited in Global Blocks.</p>
       </div>
     );
     case 'adSlot': return (
@@ -132,7 +145,7 @@ function sectionSummary(s: HomeSection): string {
     return `${src.mode} · ${sources}${src.mode !== 'auto' && src.articleIds.length ? ` · ${src.articleIds.length} chosen` : ''} · ${s.count}${advanced ? ` · ${advanced} advanced` : ''}`;
   }
   if (s.type === 'adSlot') return s.slot;
-  if (s.type === 'block') return s.blockId || 'no block chosen';
+  if (s.type === 'block') return `${s.blockId || 'no block chosen'}${s.presentation === 'editorial' ? ' · editorial' : ''}`;
   if (s.type === 'editionTimeline') {
     const sel = s.selection;
     const timing = sel?.timing?.length ? ` · ${sel.timing.join('/')}` : '';

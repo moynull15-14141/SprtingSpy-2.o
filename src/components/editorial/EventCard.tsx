@@ -7,11 +7,19 @@
 import React from 'react';
 import Link from 'next/link';
 import type { EventSummary } from '../../../server/services/public/content';
+import { ResponsiveImage } from './ResponsiveImage';
+import styles from './EventCard.module.css';
 import { eventPath } from '../../lib/paths';
 import type { SectionCards } from '../../lib/siteExperience/types';
+import type { MediaAsset } from '../../lib/media';
 
 interface EventCardProps {
-  event: EventSummary;
+  /**
+   * SS-DEV-04E: the homepage passes an event whose eligible Media Library
+   * asset the resolver has already attached. Every other route passes the
+   * plain summary, where `image` is simply absent.
+   */
+  event: EventSummary & { image?: MediaAsset | null };
   className?: string;
   /** SS-DEV-03D: optional appearance from the owning section. Absent = shown. */
   cards?: SectionCards;
@@ -21,6 +29,51 @@ export const EventCard: React.FC<EventCardProps> = ({ event, className = '', car
   const href = eventPath(event.sportSlug, event.slug);
   const showDescription = cards?.showDescription !== false;
   const showVenue = cards?.showVenue !== false;
+
+  /*
+   * SS-DEV-04E — the premium overlay presentation. Opt-in: reached only when
+   * the owning homepage section stores `cards.variant: 'overlay'`. With no
+   * configuration, or `classic`, the bordered panel below renders exactly the
+   * markup it always has, which is what keeps `/events/`, the sport hubs and
+   * the event pages untouched.
+   *
+   * One link, not three: the card itself is the event's canonical destination,
+   * because an anchor cannot nest another anchor. The current edition is still
+   * named, as a badge rather than a second link.
+   */
+  if (cards?.variant === 'overlay') {
+    const image = cards?.showImage === false ? null : event.image ?? null;
+    const meta = [showVenue ? event.defaultVenue : null, event.defaultLocation, event.frequency].filter(Boolean) as string[];
+    return (
+      <Link
+        href={href}
+        data-card="event"
+        data-variant="overlay"
+        data-content-type="event"
+        data-content-id={event.id}
+        className={`${styles.card} ${className}`.trim()}
+      >
+        <div className={styles.frame}>
+          {image
+            ? <ResponsiveImage asset={image} alt={image.alt || event.name} sizes="(min-width: 1280px) 320px, (min-width: 768px) 45vw, 92vw" />
+            : <div className={styles.plate} aria-hidden="true"><span className={styles.plateText}>{event.sportName}</span></div>}
+          <div className={styles.scrim} aria-hidden="true" />
+        </div>
+        <div className={styles.body}>
+          <span className={styles.sport}>{event.sportName}</span>
+          <h3 className={styles.title}>{event.name}</h3>
+          {showDescription && event.description && <p className={styles.description}>{event.description}</p>}
+          {(meta.length > 0 || event.currentEditionUrl) && (
+            <p className={styles.meta}>
+              {event.currentEditionUrl && <span className={styles.edition}>{event.currentEditionYear} Edition</span>}
+              {meta.map((m) => <span key={m}>{m}</span>)}
+            </p>
+          )}
+          <span className={styles.go}>Explore the event <span aria-hidden="true">&rarr;</span></span>
+        </div>
+      </Link>
+    );
+  }
 
   return (
     <div

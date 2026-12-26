@@ -121,7 +121,9 @@
     "test:section-presets": "tsx server/scripts/verify-section-presets.ts",
     "test:section-presets-browser": "tsx server/scripts/verify-section-presets-browser.ts",
     "test:edition-timeline": "tsx server/scripts/verify-edition-timeline.ts",
-    "test:edition-timeline-browser": "tsx server/scripts/verify-edition-timeline-browser.ts"
+    "test:edition-timeline-browser": "tsx server/scripts/verify-edition-timeline-browser.ts",
+    "test:global-events": "tsx server/scripts/verify-global-events.ts",
+    "test:global-events-browser": "tsx server/scripts/verify-global-events-browser.ts"
   },
   "dependencies": {
     "@ffprobe-installer/ffprobe": "^2.1.2",

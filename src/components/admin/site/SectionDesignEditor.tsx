@@ -16,7 +16,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../../context/AppContext';
 import {
-  BACKGROUND_GRADIENTS, BACKGROUND_KINDS, CARD_ASPECTS, CARD_PRESENTATIONS, CARD_VARIANTS, CONTAINER_ALIGNMENTS,
+  BACKGROUND_GRADIENTS, BACKGROUND_KINDS, CARD_ASPECTS, CARD_PRESENTATIONS, CARD_VARIANTS, EVENT_CARD_VARIANTS, CONTAINER_ALIGNMENTS,
   CONTAINER_PADDINGS, CONTAINER_SPACES, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS,
   NO_CARD_TYPES, NO_CONTAINER_TYPES, NO_GRID_TYPES,
   ARTICLE_CARD_FIELDS, EDITION_CARD_FIELDS, EVENT_CARD_FIELDS, SPORT_TILE_FIELDS,
@@ -55,6 +55,8 @@ const KIND_OPTIONS = opts(BACKGROUND_KINDS, {
 const GRADIENT_OPTIONS = opts(BACKGROUND_GRADIENTS, { none: 'None', warm: 'Warm wash', cool: 'Cool wash', fade: 'Fade to the page' }, 'Default (none)');
 const PRESENTATION_OPTIONS = opts(CARD_PRESENTATIONS, { classic: 'Classic cards', editorial: 'Signature Editorial' }, 'Default (classic cards)');
 const VARIANT_OPTIONS = opts(CARD_VARIANTS, { auto: 'Chosen by the layout', lead: 'Lead', standard: 'Standard', compact: 'Compact' }, 'Default (chosen by the layout)');
+/** SS-DEV-04E: an event card's `variant` is a dress, not an article shape. */
+const EVENT_VARIANT_OPTIONS = opts(EVENT_CARD_VARIANTS, { classic: 'Classic information cards', overlay: 'Premium image overlay' }, 'Default (classic information cards)');
 const ASPECT_OPTIONS = opts(CARD_ASPECTS, { auto: 'Default for the card', square: 'Square (1:1)', '4-3': 'Landscape (4:3)', '16-9': 'Widescreen (16:9)' }, 'Default for the card');
 const GAP_OPTIONS = opts(GRID_GAPS, { tight: 'Tight (16px)', normal: 'Normal (24px)', loose: 'Loose (32px)' }, 'Default');
 const PADDING_OPTIONS = opts(CONTAINER_PADDINGS, { none: 'None', compact: 'Compact', normal: 'Normal', spacious: 'Spacious' }, 'Same as desktop');
@@ -184,10 +186,15 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
   const mobileFields = (NO_CONTAINER_TYPES as readonly string[]).includes(type) ? [] : mobileFieldsFor(type);
 
   // Controls the chosen layout cannot honour are not offered at all.
+  // SS-DEV-04E: the same field key, two vocabularies and two labels.
+  const eventCards = type === 'featuredEvents';
   const cardVisible = cardFields.filter((k) => {
     // SS-DEV-04C: presentation is the card's dress, so every article layout
     // can carry it — including the list, whose rows are dressed too.
-    if (k === 'variant') return layout === 'grid';
+    if (k === 'variant') return eventCards || layout === 'grid';
+    // An event card carries photography only in the overlay presentation, so
+    // the image toggle is offered only there.
+    if (k === 'showImage' && eventCards) return cards.variant === 'overlay';
     if (k === 'aspect' || k === 'showImage' || k === 'showExcerpt') return !list;
     return true;
   });
@@ -245,7 +252,7 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
           onReset={() => writeKey('cards', {})}>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {cardVisible.includes('presentation') && <Select label={CARD_LABELS.presentation} value={cards.presentation ?? ''} onChange={(v) => setCard('presentation', v)} options={PRESENTATION_OPTIONS} />}
-            {cardVisible.includes('variant') && <Select label={CARD_LABELS.variant} value={cards.variant ?? ''} onChange={(v) => setCard('variant', v)} options={VARIANT_OPTIONS} />}
+            {cardVisible.includes('variant') && <Select label={eventCards ? 'Presentation' : CARD_LABELS.variant} value={cards.variant ?? ''} onChange={(v) => setCard('variant', v)} options={eventCards ? EVENT_VARIANT_OPTIONS : VARIANT_OPTIONS} />}
             {cardVisible.includes('aspect') && cards.showImage !== false && <Select label={CARD_LABELS.aspect} value={cards.aspect ?? ''} onChange={(v) => setCard('aspect', v)} options={ASPECT_OPTIONS} />}
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-3">
@@ -253,7 +260,13 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
               <Toggle key={k} label={CARD_LABELS[k]} checked={cards[k] !== false} onChange={(on) => setCard(k, on ? undefined : false)} />
             ))}
           </div>
-          {cardVisible.includes('showImage') && cards.showImage === false && (
+          {eventCards && cards.variant === 'overlay' && cards.showImage === false && (
+            <p className="text-[11px] text-stone-500 dark:text-stone-400">With its photography turned off, every overlay card uses the editorial plate.</p>
+          )}
+          {eventCards && cards.variant === 'overlay' && (
+            <p className="text-[11px] text-stone-500 dark:text-stone-400">The premium overlay sets each event’s title over its photograph. An event with no eligible Media Library image keeps a complete, linked card with an editorial plate instead — which is most events today, so check the preview before publishing.</p>
+          )}
+          {cardVisible.includes('showImage') && cards.showImage === false && !eventCards && (
             <p className="text-[11px] text-stone-500 dark:text-stone-400">With no image, a lead card gives its text the full width and a standard card becomes a text card. The image shape control is hidden because it has nothing to shape.</p>
           )}
         </Panel>

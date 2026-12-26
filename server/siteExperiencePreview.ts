@@ -239,7 +239,10 @@ export async function previewHomepage(document: unknown): Promise<{ error: strin
     const d = diagnostics.get(s.id) as EntityDiagnostics | undefined;
     const out = resolvedEntities.get(s.id);
     const items: PreviewItem[] = !out ? []
-      : out.type === 'featuredEvents' ? out.events.map((e) => ({ id: e.id, title: e.name, detail: e.sportName }))
+      // SS-DEV-04E: whether an overlay card will have photography or fall back
+      // to its editorial plate is the one thing an editor cannot tell from the
+      // event's name, so the eligible-image state is named here.
+      : out.type === 'featuredEvents' ? out.events.map((e) => ({ id: e.id, title: e.name, detail: `${e.sportName}${e.image ? ' · image: event' : ' · no image'}` }))
       : out.type === 'sportsGrid' ? out.sports.map((x) => ({ id: x.id, title: x.name, detail: `${x.articleCount} article(s) · ${x.eventCount} event(s)` }))
       // SS-DEV-04D: a timeline's items are the month on screen, and the month
       // is named in the detail so an editor can see which one resolved.

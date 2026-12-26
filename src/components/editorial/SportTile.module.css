@@ -1,0 +1,93 @@
+/*
+ * SS-DEV-04E — Sports Discovery Directory.
+ *
+ * SS-DEV-04A §4.9: "drop border and shadow to a hairline grid". The tile keeps
+ * every piece of data and every visibility toggle it already had; what changes
+ * is that it stops being a boxed card and becomes a row of a directory, ruled
+ * by a hairline and led by the sport's name.
+ *
+ * The tile is rendered only by the homepage `sportsGrid` section, so this is a
+ * refinement of that section's presentation and not a sitewide card change.
+ * Semantic tokens only, so light and dark follow the theme.
+ */
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem 0.25rem 1rem;
+  border-top: 1px solid var(--ss-line-strong);
+  text-decoration: none;
+  transition: border-color 180ms ease;
+}
+
+.tile:hover {
+  border-top-color: var(--ss-accent);
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--ss-focus);
+  outline-offset: 3px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.6875rem;
+  letter-spacing: var(--ss-tracking-nav);
+  text-transform: uppercase;
+  color: var(--ss-ink-muted);
+  white-space: nowrap;
+}
+
+.name {
+  margin: 0.5rem 0 0;
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--ss-ink);
+  transition: color 180ms ease;
+}
+
+.tile:hover .name {
+  color: var(--ss-accent);
+}
+
+.tagline {
+  margin: 0.3125rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--ss-ink-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.6875rem;
+  color: var(--ss-ink-muted);
+}
+
+.go {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: var(--ss-tracking-nav);
+  color: var(--ss-accent);
+}
+
+@media (min-width: 640px) {
+  .name { font-size: 1.125rem; }
+}

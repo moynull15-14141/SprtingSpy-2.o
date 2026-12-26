@@ -176,13 +176,16 @@ function main() {
   // Per-type allow-lists: one section type never accepts another's fields.
   const allow: [string, Obj, readonly string[], readonly string[]][] = [
     ['articles', articles(), ARTICLE_CARD_FIELDS, ['showVenue', 'showTagline', 'showPurse']],
-    ['featuredEvents', events(), EVENT_CARD_FIELDS, ['variant', 'showExcerpt', 'showTagline']],
+    // SS-DEV-04E: an event card now takes `variant` too, with its own
+    // vocabulary (classic | overlay); an article shape is still refused, which
+    // the overlay suite checks against both vocabularies.
+    ['featuredEvents', events(), EVENT_CARD_FIELDS, ['presentation', 'showExcerpt', 'showTagline']],
     ['sportsGrid', sportsGrid(), SPORT_TILE_FIELDS, ['showVenue', 'showAuthor', 'aspect']],
     ['upcomingEditions', editions(), EDITION_CARD_FIELDS, ['showTagline', 'showExcerpt', 'variant']],
   ];
   for (const [name, fixture, supported, unsupported] of allow) {
     const body: Obj = {};
-    for (const k of supported) body[k] = k === 'presentation' ? 'editorial' : k === 'variant' ? 'standard' : k === 'aspect' ? 'square' : false;
+    for (const k of supported) body[k] = k === 'presentation' ? 'editorial' : k === 'variant' ? (name === 'featuredEvents' ? 'overlay' : 'standard') : k === 'aspect' ? 'square' : false;
     t(`${name} accepts exactly its own card fields`, !err(doc({ ...fixture, cards: body })), err(doc({ ...fixture, cards: body })) ?? '');
     for (const k of unsupported) {
       rejects(`${name} rejects the unrelated card field ${k}`, doc({ ...fixture, cards: { [k]: false } }), 'cards');
