@@ -241,9 +241,20 @@ export const NO_CONTAINER_TYPES = ['adSlot'] as const;
  * never shows a control that does nothing. Absent means "as today". */
 export const CARD_VARIANTS = ['auto', 'lead', 'standard', 'compact'] as const;
 export const CARD_ASPECTS = ['auto', 'square', '4-3', '16-9'] as const;
+/**
+ * SS-DEV-04C: how an article card is dressed, not what it contains.
+ *   classic   — the boxed card the site has always rendered (the default).
+ *   editorial — the Signature Editorial treatment: no box, image-led, serif
+ *               headline, hairline rules, semantic surfaces.
+ * Absent means `classic`, so a document saved before this field renders
+ * byte-identically and every non-homepage consumer is untouched.
+ */
+export const CARD_PRESENTATIONS = ['classic', 'editorial'] as const;
 export interface SectionCards {
   /** Article cards: 'auto' keeps the variant the layout already chooses. */
   variant?: (typeof CARD_VARIANTS)[number];
+  /** Article cards (SS-DEV-04C): the dress, not the contents. Absent = classic. */
+  presentation?: (typeof CARD_PRESENTATIONS)[number];
   aspect?: (typeof CARD_ASPECTS)[number];
   showImage?: boolean;
   showExcerpt?: boolean;
@@ -263,7 +274,7 @@ export interface SectionCards {
   showPurse?: boolean;
   showDates?: boolean;
 }
-export const ARTICLE_CARD_FIELDS = ['variant', 'aspect', 'showImage', 'showExcerpt', 'showAuthor', 'showDate', 'showReadingTime', 'showSport', 'showType'] as const;
+export const ARTICLE_CARD_FIELDS = ['presentation', 'variant', 'aspect', 'showImage', 'showExcerpt', 'showAuthor', 'showDate', 'showReadingTime', 'showSport', 'showType'] as const;
 export const EVENT_CARD_FIELDS = ['showDescription', 'showVenue'] as const;
 export const SPORT_TILE_FIELDS = ['showTagline', 'showEventCount', 'showArticleCount'] as const;
 export const EDITION_CARD_FIELDS = ['showVenue', 'showPurse', 'showDates'] as const;

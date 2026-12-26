@@ -3,6 +3,10 @@
  * Supports lead story tier, standard feature tier, and compact archive tier.
  * Zero-pill discipline: unboxed text kickers and metadata separators.
  *
+ * SS-DEV-04C: an optional `cards.presentation = 'editorial'` dresses the
+ * card in the Signature Editorial treatment. Absent — which is every card on
+ * every non-homepage route — leaves this markup byte-identical.
+ *
  * PHASE B: server-rendered. The whole card is clickable through a real
  * link (stretched over the card), so it works before JavaScript loads.
  */
@@ -14,6 +18,7 @@ import { MetadataRow } from '../ui/MetadataRow';
 import { CardImage } from './CardImage';
 import { ResponsiveImage } from './ResponsiveImage';
 import type { SectionCards } from '../../lib/siteExperience/types';
+import styles from './ArticleCard.module.css';
 
 interface ArticleCardProps {
   article: ArticleSummary;
@@ -42,6 +47,15 @@ const ASPECT: Record<NonNullable<SectionCards['aspect']>, string> = {
 export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'standard', className = '', cards }) => {
   // Absent means shown: a card with no configuration renders what it always did.
   const on = (key: keyof SectionCards) => cards?.[key] !== false;
+  /**
+   * SS-DEV-04C: the dress, not the contents. `ed` appends a CSS-Module hook
+   * only in the editorial presentation, so an unconfigured or classic card
+   * emits exactly the class strings it emitted before this phase.
+   */
+  const editorial = cards?.presentation === 'editorial';
+  const ed = (key: 'editorial' | 'frame' | 'body' | 'column' | 'kicker' | 'headline' | 'excerpt' | 'meta' | 'muted') =>
+    (editorial ? ` ${styles[key]}` : '');
+  const edAttrs = editorial ? { 'data-presentation': 'editorial', 'data-variant': variant } : {};
   const showImage = on('showImage');
   const showExcerpt = on('showExcerpt');
   const showSport = on('showSport');
@@ -59,9 +73,10 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
   if (variant === 'compact') {
     return (
       <article
-        className={`group relative py-3 border-b border-stone-200 dark:border-stone-800/80 cursor-pointer hover:bg-stone-50/50 dark:hover:bg-stone-900/40 transition-colors ${className}`}
+        className={`group relative py-3 border-b border-stone-200 dark:border-stone-800/80 cursor-pointer hover:bg-stone-50/50 dark:hover:bg-stone-900/40 transition-colors ${className}${ed('editorial')}`}
+        {...edAttrs}
       >
-        <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-500 font-semibold mb-1">
+        <div className={`flex items-center gap-2 text-xs text-amber-700 dark:text-amber-500 font-semibold mb-1${ed('kicker')}`}>
           {showSport && <span>{article.sportName}</span>}
           {showSport && article.eventShortName && (
             <>
@@ -70,12 +85,12 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
             </>
           )}
           {showSport && showType && <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>}
-          {showType && <span className="text-stone-500 dark:text-stone-400 font-normal">{article.articleType}</span>}
+          {showType && <span className={`text-stone-500 dark:text-stone-400 font-normal${ed('muted')}`}>{article.articleType}</span>}
         </div>
-        <h4 className="text-sm md:text-base font-semibold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-snug">
+        <h4 className={`text-sm md:text-base font-semibold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-snug${ed('headline')}`}>
           <Link href={article.url} className={stretched} data-content-type="article" data-content-id={article.id}>{article.title}</Link>
         </h4>
-        <div className="mt-1.5">
+        <div className={`mt-1.5${ed('meta')}`}>
           <MetadataRow items={[author, on('showDate') ? formattedDate : null, reading]} size="xs" />
         </div>
       </article>
@@ -91,9 +106,11 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
       : 'group relative grid grid-cols-1 gap-6 p-6';
     return (
       <article
-        className={`${leadGrid} rounded-2xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/90 shadow-sm hover:shadow-md transition-all cursor-pointer ${className}`}
+        className={`${leadGrid} rounded-2xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/90 shadow-sm hover:shadow-md transition-all cursor-pointer ${className}${ed('editorial')}`}
+        {...edAttrs}
+        {...(editorial && !showImage ? { 'data-no-image': '' } : {})}
       >
-        {showImage && <div className={`lg:col-span-7 overflow-hidden rounded-xl bg-stone-100 dark:bg-stone-900 ${aspectFor('aspect-video')} relative`}>
+        {showImage && <div className={`lg:col-span-7 overflow-hidden rounded-xl bg-stone-100 dark:bg-stone-900 ${aspectFor('aspect-video')} relative${ed('frame')}`}>
           {article.image ? (
             <ResponsiveImage
               asset={article.image}
@@ -109,7 +126,13 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
             className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500 ease-out"
             loading="eager"
             fallback={
-              <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-stone-800 to-stone-950 text-stone-300 p-8 text-center font-display text-lg">
+              <div
+                className={
+                  editorial
+                    ? styles.placeholder
+                    : 'w-full h-full flex items-center justify-center bg-gradient-to-br from-stone-800 to-stone-950 text-stone-300 p-8 text-center font-display text-lg'
+                }
+              >
                 {article.sportName} Editorial Lead
               </div>
             }
@@ -117,21 +140,24 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
           )}
         </div>}
 
-        <div className={showImage ? 'lg:col-span-5 flex flex-col justify-between py-1' : 'flex flex-col justify-between py-1'}>
+        {/* COR-04C-01: the editorial lead balances its text against the
+            photograph instead of pinning the byline to the foot of the card,
+            so a short excerpt no longer opens a gap. Classic is untouched. */}
+        <div className={`${showImage ? 'lg:col-span-5 flex flex-col justify-between py-1' : 'flex flex-col justify-between py-1'}${ed('column')}`}>
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-500 uppercase tracking-wider mb-2">
+            <div className={`flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-500 uppercase tracking-wider mb-2${ed('kicker')}`}>
               {showSport && <span>{article.sportName}</span>}
               {showSport && article.editionYear && <span>{article.editionYear}</span>}
               {showSport && showType && <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>}
-              {showType && <span className="text-stone-500 dark:text-stone-400 font-normal normal-case">{article.articleType}</span>}
+              {showType && <span className={`text-stone-500 dark:text-stone-400 font-normal normal-case${ed('muted')}`}>{article.articleType}</span>}
             </div>
-            <h2 className="font-serif text-2xl lg:text-3xl font-bold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-tight">
+            <h2 className={`font-serif text-2xl lg:text-3xl font-bold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-tight${ed('headline')}`}>
               <Link href={article.url} className={stretched} data-content-type="article" data-content-id={article.id}>{article.title}</Link>
             </h2>
-            {showExcerpt && <p className="mt-3 text-sm text-stone-600 dark:text-stone-400 line-clamp-3 leading-relaxed">{article.excerpt}</p>}
+            {showExcerpt && <p className={`mt-3 text-sm text-stone-600 dark:text-stone-400 line-clamp-3 leading-relaxed${ed('excerpt')}`}>{article.excerpt}</p>}
           </div>
 
-          <div className="mt-6 pt-4 border-t border-stone-100 dark:border-stone-800/80">
+          <div className={`mt-6 pt-4 border-t border-stone-100 dark:border-stone-800/80${ed('meta')}`}>
             <MetadataRow items={[author, on('showDate') ? formattedDate : null, reading]} size="xs" />
           </div>
         </div>
@@ -142,9 +168,10 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
   // Standard Card
   return (
     <article
-      className={`group relative flex flex-col rounded-xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/80 overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer ${className}`}
+      className={`group relative flex flex-col rounded-xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/80 overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer ${className}${ed('editorial')}`}
+      {...edAttrs}
     >
-      {showImage && <div className={`${aspectFor('aspect-[4/3]')} bg-stone-100 dark:bg-stone-900 overflow-hidden relative`}>
+      {showImage && <div className={`${aspectFor('aspect-[4/3]')} bg-stone-100 dark:bg-stone-900 overflow-hidden relative${ed('frame')}`}>
         {article.image ? (
           <ResponsiveImage
             asset={article.image}
@@ -159,7 +186,13 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ease-out"
           loading="lazy"
           fallback={
-            <div className="w-full h-full flex items-center justify-center bg-stone-800 text-stone-500 text-xs uppercase tracking-wider dark:text-stone-400">
+            <div
+              className={
+                editorial
+                  ? styles.placeholder
+                  : 'w-full h-full flex items-center justify-center bg-stone-800 text-stone-500 text-xs uppercase tracking-wider dark:text-stone-400'
+              }
+            >
               {article.sportName || 'SportingSpy'}
             </div>
           }
@@ -167,9 +200,9 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
         )}
       </div>}
 
-      <div className="p-4 flex-1 flex flex-col justify-between">
+      <div className={`p-4 flex-1 flex flex-col justify-between${ed('body')}`}>
         <div>
-          <div className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-500 font-semibold mb-1.5">
+          <div className={`flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-500 font-semibold mb-1.5${ed('kicker')}`}>
             {showSport && <span>{article.sportName}</span>}
             {showSport && article.eventShortName && (
               <>
@@ -178,17 +211,17 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
               </>
             )}
             {showSport && showType && <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>}
-            {showType && <span className="text-stone-500 dark:text-stone-400 font-normal">{article.articleType}</span>}
+            {showType && <span className={`text-stone-500 dark:text-stone-400 font-normal${ed('muted')}`}>{article.articleType}</span>}
           </div>
 
-          <h3 className="font-serif text-lg font-semibold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-snug line-clamp-2">
+          <h3 className={`font-serif text-lg font-semibold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-snug line-clamp-2${ed('headline')}`}>
             <Link href={article.url} className={stretched} data-content-type="article" data-content-id={article.id}>{article.title}</Link>
           </h3>
 
-          {showExcerpt && <p className="mt-2 text-xs text-stone-600 dark:text-stone-400 line-clamp-2 leading-relaxed">{article.excerpt}</p>}
+          {showExcerpt && <p className={`mt-2 text-xs text-stone-600 dark:text-stone-400 line-clamp-2 leading-relaxed${ed('excerpt')}`}>{article.excerpt}</p>}
         </div>
 
-        <div className="mt-4 pt-3 border-t border-stone-100 dark:border-stone-800/80">
+        <div className={`mt-4 pt-3 border-t border-stone-100 dark:border-stone-800/80${ed('meta')}`}>
           <MetadataRow items={[author, on('showDate') ? formattedDate : null, reading]} size="xs" />
         </div>
       </div>

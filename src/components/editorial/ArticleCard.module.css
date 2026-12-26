@@ -1,0 +1,155 @@
+/**
+ * SS-DEV-04C — the Signature Editorial presentation for an article card.
+ *
+ * Every rule below is reached only through `.editorial`, a class the card adds
+ * when its section sets `cards.presentation = 'editorial'`. A card with no
+ * presentation — which is every card on every non-homepage route, and every
+ * homepage document saved before SS-DEV-04C — carries neither the class nor
+ * the `data-presentation` attribute, so its markup and its appearance are
+ * unchanged.
+ *
+ * Colours come from the SS-DEV-04B semantic tokens, so light and dark are
+ * declared once and the cards sit correctly on the homepage's ivory paper.
+ * No value here is composed from stored configuration: the only input is the
+ * validated enum that selects the class.
+ *
+ * CSS Modules are unlayered, so these rules win over the Tailwind utilities
+ * they replace (Tailwind v4 keeps utilities in `@layer utilities`).
+ */
+
+/* ── The frame: an editorial card is not a box ─────────────────────────────
+   The classic card is a bordered, shadowed, filled rectangle. The editorial
+   one is the content itself, separated by air and the occasional hairline. */
+.editorial {
+  background: transparent;
+  border-width: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.editorial:hover {
+  box-shadow: none;
+  background: transparent;
+}
+
+/* The standard card's padded interior loses its side and bottom padding, so
+   the headline aligns with the photograph's left edge instead of being inset
+   from it. */
+.editorial .body { padding: 0.875rem 0 0; }
+
+/* ── Imagery leads ─────────────────────────────────────────────────────────
+   A tighter radius and a tinted, not filled, bed — the photograph reads as a
+   plate on the page rather than as the lid of a container. */
+.editorial .frame {
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--ss-line) 55%, transparent);
+}
+
+/* ── Typography ────────────────────────────────────────────────────────────
+   A true eyebrow for the category, so the serif headline is unmistakably the
+   loudest thing in the card. */
+.editorial .kicker {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: var(--ss-tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--ss-accent);
+}
+.editorial .kicker span[aria-hidden='true'] { color: var(--ss-line-strong); }
+.editorial .muted {
+  color: var(--ss-ink-muted);
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.editorial .headline {
+  font-family: var(--font-serif);
+  color: var(--ss-ink);
+  letter-spacing: -0.015em;
+}
+.editorial .headline a:hover { color: var(--ss-accent); }
+.editorial .excerpt { color: var(--ss-ink-soft); }
+
+/* ── Rules ─────────────────────────────────────────────────────────────────
+   One hairline above the metadata, in the semantic line colour, with more air
+   above it than the classic card allows. */
+.editorial .meta {
+  border-top: 1px solid var(--ss-line);
+  margin-top: 0.875rem;
+  padding-top: 0.625rem;
+}
+
+/* ── Standard card ─────────────────────────────────────────────────────── */
+.editorial[data-variant='standard'] .headline { font-size: 1.0625rem; line-height: 1.3; }
+@media (min-width: 1024px) {
+  .editorial[data-variant='standard'] .headline { font-size: 1.1875rem; }
+}
+
+/* ── Lead card ─────────────────────────────────────────────────────────────
+   The asymmetric composition the approved direction asks for: a wide plate of
+   photography with the text column beside it, and no padding of its own — the
+   section's own spacing provides the air. */
+.editorial[data-variant='lead'] { padding: 0; gap: 1.75rem; }
+.editorial[data-variant='lead'] .frame { border-radius: 0.625rem; }
+.editorial[data-variant='lead'] .excerpt { font-size: 0.9375rem; }
+.editorial[data-variant='lead'] .meta { border-top-color: var(--ss-line-strong); }
+@media (min-width: 1024px) {
+  .editorial[data-variant='lead'] { gap: 2.25rem; }
+  .editorial[data-variant='lead'] .headline { font-size: 2.125rem; line-height: 1.12; }
+}
+
+/* A lead card with no image keeps the full measure but stays readable: the
+   headline stops stretching to the edge of a wide screen. */
+@media (min-width: 1024px) {
+  .editorial[data-variant='lead'][data-no-image] .headline,
+  .editorial[data-variant='lead'][data-no-image] .excerpt { max-width: 46rem; }
+}
+
+/* ── Compact row ───────────────────────────────────────────────────────────
+   Used for the supporting links beside a sport's lead story. The hover wash
+   goes: a row is separated by its rule and nothing else. */
+.editorial[data-variant='compact'] { border-bottom-color: var(--ss-line); }
+.editorial[data-variant='compact'] .headline { font-size: 0.9375rem; line-height: 1.35; }
+.editorial[data-variant='compact'] .meta {
+  border-top-width: 0;
+  margin-top: 0.375rem;
+  padding-top: 0;
+}
+
+/* ── Missing imagery ───────────────────────────────────────────────────────
+   An article with no picture must not look broken, and must not look like a
+   card whose image failed to load. It gets a deliberate plate: the paper
+   tone, a hairline, and the sport's name set in the display face — the same
+   silhouette as a photograph, so a mixed grid keeps its rhythm. */
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 1.25rem;
+  text-align: center;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--ss-line) 70%, transparent), transparent 62%),
+    var(--ss-surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--ss-line);
+  color: var(--ss-ink-muted);
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  letter-spacing: var(--ss-tracking-eyebrow);
+  text-transform: uppercase;
+}
+.editorial[data-variant='lead'] .placeholder { font-size: 1rem; }
+
+/* ── COR-04C-01: balanced lead alignment ───────────────────────────────────
+   The classic lead pins its byline to the foot of the text column, which
+   reads as a hole when the excerpt is two lines against a tall photograph.
+   The editorial lead centres the column against the image instead: the
+   headline, excerpt and byline stay in their order and at their sizes, and
+   the air is shared above and below rather than collected in the middle.
+   Below the lead breakpoint the column is no longer beside an image, so the
+   rule has nothing to balance and is left alone. */
+@media (min-width: 1024px) {
+  .editorial[data-variant='lead'] .column { justify-content: center; }
+}

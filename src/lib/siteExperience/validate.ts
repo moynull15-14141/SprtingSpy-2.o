@@ -12,7 +12,7 @@ import {
   type SectionHeaderConfig, HEADER_LAYOUTS, HEADER_SIZES, HEADER_FONTS, HEADER_ALIGNMENTS, HEADER_TEXT_ROLES, HEADER_ACCENT_ROLES,
   FEATURED_HEADER_FIELDS, ARTICLES_HEADER_FIELDS, EVENT_HEADER_FIELDS, NO_HEADER_TYPES,
   type SectionBackground, type SectionCards, type SectionGrid, type SectionMobile,
-  BACKGROUND_KINDS, BACKGROUND_GRADIENTS, CARD_VARIANTS, CARD_ASPECTS, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS,
+  BACKGROUND_KINDS, BACKGROUND_GRADIENTS, CARD_PRESENTATIONS, CARD_VARIANTS, CARD_ASPECTS, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS,
   ARTICLE_CARD_FIELDS, EVENT_CARD_FIELDS, SPORT_TILE_FIELDS, EDITION_CARD_FIELDS,
   GRID_FIELDS, MOBILE_FIELDS, INTRO_MOBILE_FIELDS, BLOCK_MOBILE_FIELDS, NO_GRID_TYPES, NO_CARD_TYPES,
   type EventSelection, type SportSelection, type EditionSelection,
@@ -408,6 +408,7 @@ function sectionCards(v: unknown, path: string, allowed: readonly (keyof Section
   const has = (k: keyof SectionCards) => Object.hasOwn(o, k);
   const flags = ['showImage', 'showExcerpt', 'showAuthor', 'showDate', 'showReadingTime', 'showSport', 'showType', 'showDescription', 'showVenue', 'showTagline', 'showEventCount', 'showArticleCount', 'showPurse', 'showDates'] as const;
   return {
+    ...(has('presentation') ? { presentation: oneOf(o.presentation, `${path}.presentation`, CARD_PRESENTATIONS) } : {}),
     ...(has('variant') ? { variant: oneOf(o.variant, `${path}.variant`, CARD_VARIANTS) } : {}),
     ...(has('aspect') ? { aspect: oneOf(o.aspect, `${path}.aspect`, CARD_ASPECTS) } : {}),
     ...Object.fromEntries(flags.filter((f) => has(f)).map((f) => [f, bool(o[f], `${path}.${f}`)])),

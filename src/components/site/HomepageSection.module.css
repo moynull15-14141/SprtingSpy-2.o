@@ -1,0 +1,117 @@
+/**
+ * SS-DEV-04C — the editorial dress for the containers the section renderer
+ * owns: the lead-grid sidebar and the list wrapper.
+ *
+ * The cards themselves are dressed by ArticleCard.module.css. These rules are
+ * the furniture around them, and like those they are reached only when the
+ * section sets `cards.presentation = 'editorial'`; without it the renderer
+ * emits exactly the class strings it emitted before this phase.
+ *
+ * Tokens come from SS-DEV-04B, so light and dark are declared once.
+ */
+
+/* The sidebar stops being a panel and becomes a column of the page, held
+   apart by a single rule rather than by a box. */
+.panel {
+  background: transparent;
+  border-width: 0;
+  border-radius: 0;
+  padding: 0;
+}
+@media (min-width: 1024px) {
+  .panel {
+    border-left: 1px solid var(--ss-line);
+    padding-left: 1.75rem;
+  }
+}
+
+/* Its heading becomes a true eyebrow over a hairline. */
+.panelHeading {
+  color: var(--ss-ink-muted);
+  letter-spacing: var(--ss-tracking-eyebrow);
+  border-bottom-color: var(--ss-line-strong);
+}
+
+/* Hairline separators in the semantic line colour, for both the sidebar rows
+   and the list layout. */
+.rows > * + * { border-color: var(--ss-line); }
+
+/* The list layout loses its card chrome; the rows are the content. */
+.list {
+  background: transparent;
+  border-width: 0;
+  border-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-top: 1px solid var(--ss-line-strong);
+}
+
+/* The archive call to action becomes a typographic link rather than a button
+   inside a panel. */
+.archive {
+  border-width: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--ss-line);
+  padding: 0.875rem 0 0;
+  text-align: left;
+  letter-spacing: var(--ss-tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--ss-accent);
+}
+.archive:hover {
+  background: transparent;
+  color: var(--ss-accent-strong);
+}
+
+/* ── COR-04C-02: the adaptive empty sidebar ────────────────────────────────
+   A lead grid with one to three supporting articles has nothing left for the
+   sidebar's compact rows. Rather than hold open a quarter of the page for a
+   heading, a fallback line and a button, the editorial presentation lets the
+   secondary grid take the full measure and lays the sidebar's remaining
+   content out as a strip beneath it. Nothing is dropped: the configured
+   archive call to action and the empty-state line keep their markup, their
+   order and their behaviour. The attribute is written only when the section
+   asked for the editorial presentation, so the classic 8/4 split is
+   untouched. */
+.leadGrid[data-empty-sidebar] .panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.5rem;
+}
+.leadGrid[data-empty-sidebar] .panelHeading {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom-width: 0;
+}
+.leadGrid[data-empty-sidebar] .rows { flex: 1 1 14rem; }
+.leadGrid[data-empty-sidebar] .archive {
+  width: auto;
+  margin-top: 0;
+  margin-left: auto;
+  border-top-width: 0;
+  padding-top: 0;
+}
+@media (min-width: 1024px) {
+  .leadGrid[data-empty-sidebar] .secondary { grid-column: span 12 / span 12; }
+  .leadGrid[data-empty-sidebar] .panel {
+    grid-column: span 12 / span 12;
+    border-left-width: 0;
+    padding-left: 0;
+    padding-top: 1rem;
+    border-top: 1px solid var(--ss-line);
+  }
+}
+
+/* With the sidebar gone the secondary grid has the full measure, and a 2-up
+   arrangement would leave a hole beside an odd third card. The count is a
+   property of the content, not of the stored configuration, and it is written
+   as an enumerated attribute so each arrangement is a rule of its own rather
+   than a value composed at runtime. One and two supporting articles are
+   already whole in a 2-up grid; three are not. The lead-grid layout rejects a
+   configured column count, so nothing an editor set is being overridden. */
+@media (min-width: 1024px) {
+  .leadGrid[data-empty-sidebar][data-secondary='3'] .secondary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -26,6 +26,7 @@ import { IntroBanner } from './IntroBanner';
 import { SectionShell, hasContainer, hasMobile } from './SectionShell';
 import { ItemGrid } from './ItemGrid';
 import { SectionHeader, eyebrowClass } from './SectionHeader';
+import styles from './HomepageSection.module.css';
 import type { ResolvedSection } from '../../../server/services/public/siteLayout';
 import type { HomeSection, SectionCards } from '../../lib/siteExperience/types';
 import { DEFAULT_ARCHIVE_LABEL, DEFAULT_SIDEBAR_HEADING, resolveDescription, resolveViewAll } from '../../lib/siteExperience/header';
@@ -36,6 +37,19 @@ import { DEFAULT_ARCHIVE_LABEL, DEFAULT_SIDEBAR_HEADING, resolveDescription, res
  * validator only accepts the field on the card grid layout, where every card
  * is a peer and any one variant renders coherently.
  */
+/**
+ * SS-DEV-04C: the furniture around the cards — the lead-grid sidebar and the
+ * list wrapper — follows the section's card presentation. `dress` appends a
+ * CSS-Module hook only in the editorial presentation, so a section with no
+ * presentation, or the classic one, emits the class strings it always did.
+ */
+function dress(cards: SectionCards | undefined, key: 'panel' | 'panelHeading' | 'rows' | 'list' | 'archive' | 'leadGrid' | 'secondary') {
+  return cards?.presentation === 'editorial' ? ` ${styles[key]}` : '';
+}
+
+/** Whether a section asked for the editorial presentation at all. */
+const isEditorial = (cards: SectionCards | undefined) => cards?.presentation === 'editorial';
+
 function variantOf(cards: SectionCards | undefined, fallback: 'lead' | 'standard' | 'compact') {
   const v = cards?.variant;
   return !v || v === 'auto' ? fallback : v;
@@ -132,22 +146,32 @@ export function HomepageSection({ section, firstHeading = false, atTop = false }
             <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={link} config={s.header}
               description={resolveDescription(s.type, s.header)} />
             {leadArticle && <div className="mb-8"><ArticleCard article={leadArticle} variant="lead" cards={s.cards} /></div>}
+            {/* COR-04C-02: with no supporting links to carry, an editorial
+                sidebar stops being a column and becomes a strip under the
+                secondary grid, so the archive call to action and any
+                empty-state line keep their place without holding open an
+                empty quarter of the page. Classic keeps its 8/4 split. */}
             {rest.length > 0 && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+              <div
+                className={`grid grid-cols-1 lg:grid-cols-12 gap-8${dress(s.cards, 'leadGrid')}`}
+                {...(isEditorial(s.cards) && compact.length === 0
+                  ? { 'data-empty-sidebar': '', 'data-secondary': String(secondary.length) }
+                  : {})}
+              >
                 {/* The 8/4 split and the 2-up secondary grid are this layout's
                     definition, so only the gaps are configurable here. */}
-                <ItemGrid base="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-6" grid={s.grid} mobile={s.mobile}>
+                <ItemGrid base={`lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-6${dress(s.cards, 'secondary')}`} grid={s.grid} mobile={s.mobile}>
                   {secondary.map((a) => <ArticleCard key={a.id} article={a} variant="standard" cards={s.cards} />)}
                 </ItemGrid>
-                <div className="lg:col-span-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] p-5">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-stone-900 dark:text-stone-200 mb-4 pb-2 border-b border-stone-100 dark:border-stone-800">{s.header?.sidebarHeading ?? DEFAULT_SIDEBAR_HEADING}</h3>
-                  <div className="divide-y divide-stone-100 dark:divide-stone-800/80">
+                <div className={`lg:col-span-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] p-5${dress(s.cards, 'panel')}`}>
+                  <h3 className={`text-xs font-bold uppercase tracking-wider text-stone-900 dark:text-stone-200 mb-4 pb-2 border-b border-stone-100 dark:border-stone-800${dress(s.cards, 'panelHeading')}`}>{s.header?.sidebarHeading ?? DEFAULT_SIDEBAR_HEADING}</h3>
+                  <div className={`divide-y divide-stone-100 dark:divide-stone-800/80${dress(s.cards, 'rows')}`}>
                     {compact.length > 0
                       ? compact.map((a) => <ArticleCard key={a.id} article={a} variant="compact" cards={s.cards} />)
                       : <p className="text-xs text-stone-500 py-3 dark:text-stone-400">Explore additional sport sections below.</p>}
                   </div>
                   {archive && (
-                    <SiteLink href={archive.href} className="block w-full mt-4 py-2 text-xs font-semibold text-center text-stone-700 dark:text-stone-300 hover:text-amber-600 dark:hover:text-amber-400 border border-stone-200 dark:border-stone-800 rounded-lg hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors">
+                    <SiteLink href={archive.href} className={`block w-full mt-4 py-2 text-xs font-semibold text-center text-stone-700 dark:text-stone-300 hover:text-amber-600 dark:hover:text-amber-400 border border-stone-200 dark:border-stone-800 rounded-lg hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors${dress(s.cards, 'archive')}`}>
                       {archive.label} &rarr;
                     </SiteLink>
                   )}
@@ -166,7 +190,7 @@ export function HomepageSection({ section, firstHeading = false, atTop = false }
               {section.articles.map((a) => <ArticleCard key={a.id} article={a} variant={variantOf(s.cards, 'standard')} cards={s.cards} />)}
             </ItemGrid>
           ) : (
-            <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] px-5 divide-y divide-stone-100 dark:divide-stone-800/80">
+            <div className={`rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] px-5 divide-y divide-stone-100 dark:divide-stone-800/80${dress(s.cards, 'list')}${dress(s.cards, 'rows')}`}>
               {section.articles.map((a) => <ArticleCard key={a.id} article={a} variant="compact" cards={s.cards} />)}
             </div>
           )}

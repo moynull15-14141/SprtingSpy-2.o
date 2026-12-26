@@ -18,7 +18,7 @@ import { DEFAULT_SITE_EXPERIENCE } from '../../src/lib/siteExperience/defaults';
 import { homepageMediaIds, homepageMediaReferences } from '../../src/lib/siteExperience/media';
 import { canonicalJson } from '../services/public/canonical';
 import {
-  ARTICLE_CARD_FIELDS, BACKGROUND_GRADIENTS, BACKGROUND_KINDS, CARD_ASPECTS, CARD_VARIANTS,
+  ARTICLE_CARD_FIELDS, BACKGROUND_GRADIENTS, BACKGROUND_KINDS, CARD_ASPECTS, CARD_PRESENTATIONS, CARD_VARIANTS,
   EDITION_CARD_FIELDS, EVENT_CARD_FIELDS, GRID_COLUMNS, GRID_GAPS,
   MOBILE_COLUMNS, SPORT_TILE_FIELDS,
   type HomeSection, type SectionBackground, type SectionCards, type SectionContainer,
@@ -155,6 +155,17 @@ function main() {
     t(`card variant ${variant} is accepted on the grid layout`,
       same(out<SectionCards>(doc(articles({ cards: { variant } })), 'cards'), { variant }));
   }
+  // SS-DEV-04C: the presentation is the card's dress, so unlike the variant it
+  // is accepted on every article layout, and absent still means classic.
+  for (const presentation of CARD_PRESENTATIONS) {
+    for (const layout of ['grid', 'lead-grid', 'list'] as const) {
+      t(`card presentation ${presentation} is accepted on the ${layout} layout`,
+        same(out<SectionCards>(doc(articles({ layout, cards: { presentation } })), 'cards'), { presentation }));
+    }
+  }
+  rejects('an unknown card presentation is rejected', doc(articles({ cards: { presentation: 'glossy' } })), 'cards.presentation');
+  t('a section with no cards configuration has no presentation',
+    out<SectionCards>(doc(articles()), 'cards') === undefined);
   for (const aspect of CARD_ASPECTS) {
     t(`image aspect ${aspect} is accepted`, same(out<SectionCards>(doc(articles({ cards: { aspect } })), 'cards'), { aspect }));
   }
@@ -171,7 +182,7 @@ function main() {
   ];
   for (const [name, fixture, supported, unsupported] of allow) {
     const body: Obj = {};
-    for (const k of supported) body[k] = k === 'variant' ? 'standard' : k === 'aspect' ? 'square' : false;
+    for (const k of supported) body[k] = k === 'presentation' ? 'editorial' : k === 'variant' ? 'standard' : k === 'aspect' ? 'square' : false;
     t(`${name} accepts exactly its own card fields`, !err(doc({ ...fixture, cards: body })), err(doc({ ...fixture, cards: body })) ?? '');
     for (const k of unsupported) {
       rejects(`${name} rejects the unrelated card field ${k}`, doc({ ...fixture, cards: { [k]: false } }), 'cards');

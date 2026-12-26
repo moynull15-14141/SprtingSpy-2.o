@@ -16,7 +16,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../../context/AppContext';
 import {
-  BACKGROUND_GRADIENTS, BACKGROUND_KINDS, CARD_ASPECTS, CARD_VARIANTS, CONTAINER_ALIGNMENTS,
+  BACKGROUND_GRADIENTS, BACKGROUND_KINDS, CARD_ASPECTS, CARD_PRESENTATIONS, CARD_VARIANTS, CONTAINER_ALIGNMENTS,
   CONTAINER_PADDINGS, CONTAINER_SPACES, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS,
   NO_CARD_TYPES, NO_CONTAINER_TYPES, NO_GRID_TYPES,
   ARTICLE_CARD_FIELDS, EDITION_CARD_FIELDS, EVENT_CARD_FIELDS, SPORT_TILE_FIELDS,
@@ -53,6 +53,7 @@ const KIND_OPTIONS = opts(BACKGROUND_KINDS, {
   accent: 'Accent', image: 'Background image',
 }, 'Default (page background)');
 const GRADIENT_OPTIONS = opts(BACKGROUND_GRADIENTS, { none: 'None', warm: 'Warm wash', cool: 'Cool wash', fade: 'Fade to the page' }, 'Default (none)');
+const PRESENTATION_OPTIONS = opts(CARD_PRESENTATIONS, { classic: 'Classic cards', editorial: 'Signature Editorial' }, 'Default (classic cards)');
 const VARIANT_OPTIONS = opts(CARD_VARIANTS, { auto: 'Chosen by the layout', lead: 'Lead', standard: 'Standard', compact: 'Compact' }, 'Default (chosen by the layout)');
 const ASPECT_OPTIONS = opts(CARD_ASPECTS, { auto: 'Default for the card', square: 'Square (1:1)', '4-3': 'Landscape (4:3)', '16-9': 'Widescreen (16:9)' }, 'Default for the card');
 const GAP_OPTIONS = opts(GRID_GAPS, { tight: 'Tight (16px)', normal: 'Normal (24px)', loose: 'Loose (32px)' }, 'Default');
@@ -64,7 +65,7 @@ const MOBILE_COLUMN_OPTIONS: [string, string][] = [['', 'Default'], ...MOBILE_CO
 
 /** Every card-visibility control, with the plain label the CMS shows for it. */
 const CARD_LABELS: Record<keyof SectionCards, string> = {
-  variant: 'Card style', aspect: 'Image shape',
+  presentation: 'Presentation', variant: 'Card style', aspect: 'Image shape',
   showImage: 'Image', showExcerpt: 'Summary text', showAuthor: 'Author', showDate: 'Date',
   showReadingTime: 'Reading time', showSport: 'Sport and event', showType: 'Article type',
   showDescription: 'Description', showVenue: 'Venue', showTagline: 'Tagline',
@@ -184,6 +185,8 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
 
   // Controls the chosen layout cannot honour are not offered at all.
   const cardVisible = cardFields.filter((k) => {
+    // SS-DEV-04C: presentation is the card's dress, so every article layout
+    // can carry it — including the list, whose rows are dressed too.
     if (k === 'variant') return layout === 'grid';
     if (k === 'aspect' || k === 'showImage' || k === 'showExcerpt') return !list;
     return true;
@@ -241,11 +244,12 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
           hint="What each card in this section shows. Everything is shown by default; turning an item off removes it from every card here."
           onReset={() => writeKey('cards', {})}>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {cardVisible.includes('presentation') && <Select label={CARD_LABELS.presentation} value={cards.presentation ?? ''} onChange={(v) => setCard('presentation', v)} options={PRESENTATION_OPTIONS} />}
             {cardVisible.includes('variant') && <Select label={CARD_LABELS.variant} value={cards.variant ?? ''} onChange={(v) => setCard('variant', v)} options={VARIANT_OPTIONS} />}
             {cardVisible.includes('aspect') && cards.showImage !== false && <Select label={CARD_LABELS.aspect} value={cards.aspect ?? ''} onChange={(v) => setCard('aspect', v)} options={ASPECT_OPTIONS} />}
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-3">
-            {cardVisible.filter((k) => k !== 'variant' && k !== 'aspect').map((k) => (
+            {cardVisible.filter((k) => k !== 'presentation' && k !== 'variant' && k !== 'aspect').map((k) => (
               <Toggle key={k} label={CARD_LABELS[k]} checked={cards[k] !== false} onChange={(on) => setCard(k, on ? undefined : false)} />
             ))}
           </div>
