@@ -39,7 +39,7 @@ import { homepageMediaIds } from '../../../src/lib/siteExperience/media';
 import { inWindow, type ArticleSource, type BlockPlacement, type EditionSelection, type EventSelection, type GlobalBlock, type HomeSection, type SiteExperienceDocs, type SportSelection } from '../../../src/lib/siteExperience/types';
 import { HOMEPAGE_H1, HOMEPAGE_INTRO, LEGACY_HOMEPAGE_INTRO } from '../../../src/lib/siteExperience/defaults';
 
-export type ResolvedAnnouncement = { id: string; variant: 'breaking' | 'info'; text: string; href: string | null };
+export type ResolvedAnnouncement = { id: string; variant: 'breaking' | 'info'; text: string; href: string | null; label?: string };
 export type ResolvedBlock = Omit<GlobalBlock, 'articleId'> & { article: ArticleSummary | null };
 
 /** The site-wide pieces every page needs (header, footer, announcements, blocks). */
@@ -53,7 +53,7 @@ export async function getSiteLayout(options: { preview: boolean }) {
     preview: options.preview,
     docs,
     announcements: announcements
-      .map((a): ResolvedAnnouncement => ({ id: a.id, variant: a.variant, text: a.text, href: a.articleId ? linked.get(a.articleId)?.url ?? null : a.href || null }))
+      .map((a): ResolvedAnnouncement => ({ id: a.id, variant: a.variant, text: a.text, href: a.articleId ? linked.get(a.articleId)?.url ?? null : a.href || null, ...(a.label ? { label: a.label } : {}) }))
       // An announcement pointing at an article that is no longer public is withdrawn, not shown with a dead link.
       .filter((a, i) => !announcements[i].articleId || a.href),
     blocks: blocks

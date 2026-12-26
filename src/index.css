@@ -30,6 +30,109 @@
   }
 }
 
+/* ── SS-DEV-04B: semantic design tokens ───────────────────────────────────
+   Phase 02 of the premium homepage redesign introduces named roles (ink,
+   surface, line, accent) so later phases stop hard-coding stone/amber steps
+   in every component. The values ARE the existing palette — nothing changes
+   colour by adding these; they only give the palette names and one place to
+   change it. They are additive: no existing utility, class or component is
+   redefined, and every current `stone-*`/`amber-*` utility keeps working.
+
+   `@theme inline` registers them with Tailwind so `text-ink`, `bg-surface`,
+   `border-line` and friends exist as ordinary utilities, while the values
+   stay runtime custom properties that the `.dark` class re-points — a static
+   `@theme` block could not follow the theme toggle. */
+@layer base {
+  :root {
+    /* Text */
+    --ss-ink: #1c1917;          /* stone-900  — headlines, body */
+    --ss-ink-soft: #57534e;     /* stone-600  — standfirsts, meta */
+    --ss-ink-muted: #78716c;    /* stone-500  — timestamps, captions */
+    /* Surfaces */
+    --ss-surface: #ffffff;      /* cards, header */
+    --ss-surface-raised: #ffffff;
+    --ss-surface-sunken: #fafaf9; /* stone-50 — the page behind cards */
+    /* The homepage's editorial paper. Applied to the homepage only in this
+       phase (approved decision), never to the global shell. */
+    --ss-ivory: #f7f6f2;
+    /* Rules */
+    --ss-line: #e7e5e4;         /* stone-200 — hairlines */
+    --ss-line-strong: #d6d3d1;  /* stone-300 — section dividers */
+    /* Accent — restrained, used for eyebrows, links and one CTA at a time */
+    --ss-accent: #b45309;       /* amber-700 */
+    --ss-accent-strong: #92400e;/* amber-800 — hover */
+    --ss-accent-quiet: #a8a29e; /* stone-400 — de-emphasised label rules */
+    --ss-focus: #fbbf24;        /* amber-400 — the focus ring, both themes */
+
+    /* Editorial typography scale (letter-spacing only; sizes stay with the
+       components so nothing reflows from adding a token). */
+    --ss-tracking-eyebrow: 0.14em;
+    --ss-tracking-masthead: 0.08em;
+    --ss-tracking-nav: 0.06em;
+    /* Masthead height, so anything that must clear the sticky header (the
+       Sports panel, scroll anchors) reads one number. */
+    --ss-masthead-h: 4rem;
+  }
+
+  :root.dark {
+    --ss-ink: #f5f5f4;          /* stone-100 */
+    --ss-ink-soft: #d6d3d1;     /* stone-300 */
+    --ss-ink-muted: #a8a29e;    /* stone-400 */
+    --ss-surface: #0c0d0e;
+    --ss-surface-raised: #121417;
+    --ss-surface-sunken: #0c0d0e;
+    --ss-ivory: #0c0d0e;        /* ivory is a light-mode paper; dark keeps ink */
+    --ss-line: #292524;         /* stone-800 */
+    --ss-line-strong: #44403c;  /* stone-700 */
+    --ss-accent: #fbbf24;       /* amber-400 */
+    --ss-accent-strong: #fcd34d;/* amber-300 — hover */
+    --ss-accent-quiet: #57534e; /* stone-600 */
+  }
+
+  @media (min-width: 768px) {
+    :root { --ss-masthead-h: 7.75rem; }
+  }
+}
+
+@theme inline {
+  --color-ink: var(--ss-ink);
+  --color-ink-soft: var(--ss-ink-soft);
+  --color-ink-muted: var(--ss-ink-muted);
+  --color-surface: var(--ss-surface);
+  --color-surface-raised: var(--ss-surface-raised);
+  --color-surface-sunken: var(--ss-surface-sunken);
+  --color-ivory: var(--ss-ivory);
+  --color-line: var(--ss-line);
+  --color-line-strong: var(--ss-line-strong);
+  --color-accent: var(--ss-accent);
+  --color-accent-strong: var(--ss-accent-strong);
+  --color-accent-quiet: var(--ss-accent-quiet);
+
+  --tracking-eyebrow: var(--ss-tracking-eyebrow);
+  --tracking-masthead: var(--ss-tracking-masthead);
+  --tracking-nav: var(--ss-tracking-nav);
+}
+
+/* One focus ring for the public site, promoted from the hero's own rule.
+   Written with :where() so its specificity is 0: every existing
+   `focus-visible:outline-none focus-visible:ring-*` utility still overrides
+   it, and the CMS console is excluded outright. */
+.site-shell:not(:has([data-admin-shell]))
+  :where(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--ss-focus);
+  outline-offset: 3px;
+}
+
+/* ── SS-DEV-04B: homepage ivory surface ───────────────────────────────────
+   Scoped with :has() to the homepage marker, so no other public page changes
+   background. Dark mode resolves --ss-ivory to the existing near-black, so
+   the dark homepage is byte-for-byte the same colour it was. */
+.site-shell:has([data-home-surface]) { background-color: var(--ss-ivory); }
+.site-shell:has([data-home-surface]) > .site-header,
+.site-shell:has([data-home-surface]) > .site-announcements {
+  background-color: color-mix(in srgb, var(--ss-ivory) 95%, transparent);
+}
+
 /* Custom scrollbar for clean editorial reading */
 ::-webkit-scrollbar {
   width: 6px;
@@ -98,7 +201,9 @@
   background: transparent;
   backdrop-filter: none;
 }
-.site-shell:has([data-admin-shell]) .site-header-row { height: 0; }
+/* SS-DEV-04B: the public masthead is two grid rows from md up; the console
+   collapses both so the row contributes no height here either. */
+.site-shell:has([data-admin-shell]) .site-header-row { height: 0; grid-template-rows: 0 0; }
 .site-shell:has([data-admin-shell]) .site-header-brand,
 .site-shell:has([data-admin-shell]) .site-header-nav,
 .site-shell:has([data-admin-shell]) .site-header-mobile-toggle,
@@ -128,6 +233,7 @@
 /* PHASE R UI/UX: anchors, focus and scroll-into-view stop below the sticky
    64px header instead of underneath it (WCAG 2.4.11 focus not obscured). */
 html { scroll-padding-top: 5rem; }
+html:not(:has([data-admin-shell])) { scroll-padding-top: calc(var(--ss-masthead-h) + 1.25rem); }
 /* A full-width homepage banner is 100vw wide; on Windows that includes the
    vertical scrollbar, so clip the few extra pixels instead of scrolling sideways. */
 html:has([data-banner-width='full']:not([data-preview])) { overflow-x: clip; }

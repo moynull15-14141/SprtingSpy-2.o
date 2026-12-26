@@ -537,6 +537,13 @@ export interface Announcement {
   priority: number;
   startAt: string | null; // ISO
   endAt: string | null;
+  /**
+   * SS-DEV-04B: the short uppercase label the In Focus bar shows before the
+   * text. Optional and empty by default, so a document saved before this
+   * field renders exactly as it did: a `breaking` item still reads
+   * "Breaking", an `info` item still shows no label at all.
+   */
+  label?: string;
 }
 export interface AnnouncementsConfig { items: Announcement[] }
 

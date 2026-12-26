@@ -610,9 +610,12 @@ export function validateAnnouncements(v: unknown): AnnouncementsConfig {
   const o = obj(v, 'announcements', ['items']);
   return { items: uniqueIds(arr(o.items, 'announcements.items', 20).map((raw, i) => {
     const p = `announcements.items[${i}]`;
-    const a = obj(raw, p, ['id', 'enabled', 'variant', 'text', 'href', 'articleId', 'priority', 'startAt', 'endAt']);
+    // `label` is optional (SS-DEV-04B): a document saved before it still validates.
+    const a = objOpt(raw, p, ['id', 'enabled', 'variant', 'text', 'href', 'articleId', 'priority', 'startAt', 'endAt'], ['label']);
     const articleId = typeof a.articleId === 'string' && (a.articleId === '' || ARTICLE_ID.test(a.articleId)) ? a.articleId : fail(`${p}.articleId`, 'must be an article id or empty');
-    return { id: id(a.id, `${p}.id`), enabled: bool(a.enabled, `${p}.enabled`), variant: oneOf(a.variant, `${p}.variant`, ['breaking', 'info'] as const), text: text(a.text, `${p}.text`, 200, true), href: checkHref(a.href, `${p}.href`, { allowEmpty: true }), articleId, priority: int(a.priority, `${p}.priority`, 0, 100), ...windowed(a, p) };
+    return { id: id(a.id, `${p}.id`), enabled: bool(a.enabled, `${p}.enabled`), variant: oneOf(a.variant, `${p}.variant`, ['breaking', 'info'] as const), text: text(a.text, `${p}.text`, 200, true), href: checkHref(a.href, `${p}.href`, { allowEmpty: true }), articleId, priority: int(a.priority, `${p}.priority`, 0, 100), ...windowed(a, p),
+      // Optional (SS-DEV-04B). Absent or empty keeps the variant's own wording.
+      ...(a.label === undefined || a.label === '' ? {} : { label: text(a.label, `${p}.label`, 24) }) };
   }), 'announcements.items') };
 }
 

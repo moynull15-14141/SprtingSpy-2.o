@@ -33,7 +33,13 @@ export const HomePage: React.FC<{ sections: ResolvedSection[]; identity?: { name
   const hasH1 = !!firstIntro;
 
   return (
-    <div className="space-y-12">
+    /* SS-DEV-04B: the marker the ivory editorial surface keys off. The rule
+       lives in src/index.css as `.site-shell:has([data-home-surface])`, so the
+       paper colour is scoped to the homepage and no other public page changes
+       background (approved decision: ivory on the homepage, not globally).
+       Dark mode resolves --ss-ivory to the existing near-black, so the dark
+       homepage keeps exactly the colour it had. */
+    <div className="space-y-12" data-home-surface>
       <JsonLd data={structuredData} />
       {/* Without an intro section the page still has exactly one <h1> (Spec v1.1 §7.1 wording). */}
       {!hasH1 && <h1 className="sr-only">{HOMEPAGE_H1}</h1>}

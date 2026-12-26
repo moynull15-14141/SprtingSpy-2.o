@@ -130,11 +130,21 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
   };
 
   return (
-    <header className="site-header sticky top-0 z-40 bg-white/95 dark:bg-[#0c0d0e]/95 backdrop-blur-md border-b border-stone-200 dark:border-stone-800 transition-colors">
-      <div className="site-header-frame max-w-[120rem] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="site-header-row flex items-center justify-between h-16">
+    <header className="site-header sticky top-0 z-40 bg-white/95 dark:bg-[#0c0d0e]/95 backdrop-blur-md border-b border-line transition-colors">
+      <div className="site-header-frame max-w-[120rem] mx-auto px-3 sm:px-6 lg:px-8">
+        {/* SS-DEV-04B — the centred two-row editorial masthead. From md up the
+            row becomes a 3x2 grid: the wordmark takes the middle column of row
+            1 so it is optically centred whatever the utilities weigh, the
+            utilities take the right column, and the navigation spans row 2
+            under a hairline. Placing all three by grid area keeps the DOM
+            order (brand, nav, utilities) exactly as it was, so the Sports
+            panel, the search popover and the tab order are untouched.
+            Below md it stays the familiar single row — left wordmark, right
+            utilities — which is what a 320px screen can carry.
+            The CMS console collapses this row through .site-header-row. */}
+        <div className="site-header-row flex items-center justify-between h-16 md:grid md:h-auto md:grid-cols-[1fr_auto_1fr] md:grid-rows-[4.5rem_auto]">
           {/* ZONE 1: Brand Zone - Single element wordmark */}
-          <div className="site-header-brand flex items-center gap-2">
+          <div className="site-header-brand flex items-center gap-2 md:col-start-2 md:row-start-1 md:self-center">
             <Link
               href="/"
               onClick={() => {
@@ -144,15 +154,15 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
               className="group text-left cursor-pointer flex items-center gap-2"
               aria-label={`${siteName || BRANDING.name} Home`}
             >
-              <span className="font-display text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-500 transition-colors">
+              <span className="font-display text-lg font-bold tracking-tight text-ink transition-colors group-hover:text-accent sm:text-2xl md:text-[1.6875rem] md:tracking-masthead">
                 {brandName}
               </span>
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-700 dark:bg-amber-500 inline-block self-center mb-0.5"></span>
+              <span className="h-1.5 w-1.5 rounded-full bg-accent inline-block self-center mb-0.5"></span>
             </Link>
           </div>
 
           {/* ZONE 2: 4-6 clean text navigation links */}
-          <nav aria-label="Main" className="site-header-nav hidden min-w-0 flex-1 flex-wrap justify-center md:flex items-center gap-x-3 gap-y-1 mx-3 text-sm font-medium lg:gap-x-6">
+          <nav aria-label="Main" className="site-header-nav hidden min-w-0 flex-wrap justify-center md:flex items-center gap-x-5 gap-y-1 text-[0.8125rem] font-semibold uppercase tracking-nav md:col-span-3 md:row-start-2 md:border-t md:border-line md:py-1.5 lg:gap-x-8">
             {navigation.filter((item) => item.desktop).map((item) => item.kind === 'sportsMenu' ? (
             <div key={item.id} className="relative" ref={sportsMenuRef}
               // The trigger and its absolute panel form one hover region: crossing
@@ -178,10 +188,10 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
                 aria-expanded={isSportsMenuOpen}
                 aria-controls="sports-menu-panel"
                 data-nav-item={item.id}
-                className={`flex items-center gap-1 transition-colors py-2 cursor-pointer ${
+                className={`flex items-center gap-1 uppercase transition-colors py-2 cursor-pointer ${
                   isActive('/sports') || isSportsMenuOpen
-                    ? 'text-amber-700 dark:text-amber-400 font-semibold'
-                    : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white'
+                    ? 'text-accent font-bold'
+                    : 'text-ink-soft hover:text-ink'
                 }`}
               >
                 {item.label}
@@ -206,7 +216,7 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
                     const move = e.key === 'ArrowDown' ? 'next' : e.key === 'ArrowUp' ? 'previous' : e.key === 'Home' ? 'first' : e.key === 'End' ? 'last' : null;
                     if (move) { e.preventDefault(); focusSportsLink(move); }
                   }}
-                  className={`fixed left-1/2 -translate-x-1/2 top-[4.5rem] ${sports.some((sp) => sp.groups?.length) ? 'w-[52rem] lg:w-[60rem] max-w-[calc(100vw-2rem)]' : 'w-[32rem]'} max-h-[75vh] overflow-y-auto rounded-xl bg-white dark:bg-stone-900 shadow-xl border border-stone-200 dark:border-stone-800 p-4 z-50 animate-in fade-in duration-150`}
+                  className={`fixed left-1/2 -translate-x-1/2 top-[var(--ss-masthead-h)] ${sports.some((sp) => sp.groups?.length) ? 'w-[52rem] lg:w-[60rem] max-w-[calc(100vw-2rem)]' : 'w-[32rem]'} max-h-[75vh] overflow-y-auto rounded-xl bg-white dark:bg-stone-900 shadow-xl border border-stone-200 dark:border-stone-800 p-4 z-50 animate-in fade-in duration-150`}
                 >
                   <div className="pb-2 mb-2 border-b border-stone-100 dark:border-stone-800 flex justify-between items-center text-xs text-stone-500 dark:text-stone-400">
                     <span className="font-semibold uppercase tracking-wider">All Active Sports</span>
@@ -297,7 +307,7 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
                   closeUserMenu();
                   setIsSearchOpen((open) => !open);
                 }}
-                className={`flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap py-2 transition-colors ${isActive('/search') || isSearchOpen ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-stone-700 hover:text-stone-950 dark:text-stone-300 dark:hover:text-white'}`}
+                className={`flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap uppercase py-2 transition-colors ${isActive('/search') || isSearchOpen ? 'font-bold text-accent' : 'text-ink-soft hover:text-ink'}`}
               >
                 <svg className="h-4 w-4 text-stone-500 dark:text-stone-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -314,8 +324,8 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
               onClick={() => setIsSportsMenuOpen(false)}
               className={`transition-colors py-2 cursor-pointer ${
                 item.href.startsWith('/') && isActive(item.href.replace(/\/$/, '') || '/')
-                  ? 'text-amber-700 dark:text-amber-400 font-semibold'
-                  : 'text-stone-700 dark:text-stone-300 hover:text-stone-950 dark:hover:text-white'
+                  ? 'text-accent font-bold'
+                  : 'text-ink-soft hover:text-ink'
               }`}
             >
               {item.label}
@@ -324,7 +334,7 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
           </nav>
 
           {/* ZONE 3: 1-2 primary actions */}
-          <div className="site-header-actions flex items-center gap-3">
+          <div className="site-header-actions flex items-center gap-1.5 sm:gap-3 md:col-start-3 md:row-start-1 md:self-center md:justify-self-end">
             {/* Theme: Light → Dark → System (PHASE R UI/UX; System follows the OS live) */}
             {(() => {
               const next = themePreference === 'light' ? 'dark' : themePreference === 'dark' ? 'system' : 'light';
@@ -358,7 +368,7 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
                 aria-expanded={isUserMenuOpen}
                 aria-haspopup="true"
                 onClick={() => { closeSearchMenu(); setIsUserMenuOpen(!isUserMenuOpen); }}
-                className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full border border-stone-200 dark:border-stone-800 hover:bg-stone-50 dark:hover:bg-stone-900 transition-colors cursor-pointer text-xs"
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-2.5 py-1.5 text-xs transition-colors cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-900 sm:gap-2 sm:pl-2 sm:pr-3"
               >
                 {isAuthenticated ? (
                   <>
@@ -464,7 +474,7 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
 
         {/* Mobile Navigation Drawer */}
         {isMobileMenuOpen && (
-          <nav aria-label="Mobile" className="site-header-mobile-nav md:hidden py-4 border-t border-stone-200 dark:border-stone-800 space-y-2">
+          <nav aria-label="Mobile" className="site-header-mobile-nav md:hidden py-4 border-t border-line space-y-2">
             {navigation.filter((item) => item.mobile).map((item) => item.kind === 'sportsMenu' ? (
               <div key={item.id}>
                 <Link

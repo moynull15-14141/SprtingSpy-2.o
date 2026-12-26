@@ -315,6 +315,12 @@ export function AnnouncementsEditor({ value, onChange }: { value: AnnouncementsC
             <label className={labelClass}>Priority<input type="number" min={0} max={100} value={a.priority} onChange={(e) => setAt(i, { priority: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className={inputClass} /></label>
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {/* SS-DEV-04B: the short label the In Focus bar prints before the
+                text. Left empty, a breaking item still reads "Breaking" and an
+                information item still shows no label, exactly as before. */}
+            <Text label="Label (optional, e.g. In Focus)" value={a.label ?? ''} max={24} onChange={(label) => setAt(i, { label })} />
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <ArticlePicker label="Link to an article (optional)" value={a.articleId ? [a.articleId] : []} max={1} onChange={(ids) => setAt(i, { articleId: ids[0] ?? '', href: ids[0] ? '' : a.href })} />
             {!a.articleId && <Text label="…or a link (/path or https://…, optional)" value={a.href} max={500} onChange={(href) => setAt(i, { href })} />}
           </div>
