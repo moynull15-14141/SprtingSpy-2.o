@@ -15,9 +15,9 @@ import {
   BACKGROUND_KINDS, BACKGROUND_GRADIENTS, CARD_PRESENTATIONS, CARD_VARIANTS, CARD_ASPECTS, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS,
   ARTICLE_CARD_FIELDS, EVENT_CARD_FIELDS, SPORT_TILE_FIELDS, EDITION_CARD_FIELDS,
   GRID_FIELDS, MOBILE_FIELDS, INTRO_MOBILE_FIELDS, BLOCK_MOBILE_FIELDS, NO_GRID_TYPES, NO_CARD_TYPES,
-  type EventSelection, type SportSelection, type EditionSelection,
-  SELECTION_MODES, EVENT_SCOPES, EVENT_SORTS, SPORT_SORTS, EDITION_SORTS,
-  EVENT_SELECTION_FIELDS, SPORT_SELECTION_FIELDS, EDITION_SELECTION_FIELDS, SELECTION_TYPES,
+  type EventSelection, type SportSelection, type EditionSelection, type TimelineSelection,
+  SELECTION_MODES, EVENT_SCOPES, EVENT_SORTS, SPORT_SORTS, EDITION_SORTS, EDITION_TIMINGS,
+  EVENT_SELECTION_FIELDS, SPORT_SELECTION_FIELDS, EDITION_SELECTION_FIELDS, TIMELINE_SELECTION_FIELDS, SELECTION_TYPES,
 } from './types';
 import { CONTAINER_FIELDS, cardFieldsFor, headerFieldsFor, mobileFieldsFor } from './applicability';
 import { validateSafeUrl } from '../../../server/validation';
@@ -312,11 +312,43 @@ function editionSelection(v: unknown, path: string, allowed: readonly string[]):
   return out;
 }
 
+/**
+ * SS-DEV-04D: the timeline's selection. Deliberately narrower than
+ * EditionSelection — no date window (the month on screen IS the window) and no
+ * sort (a calendar is chronological by definition). A manual pick decides which
+ * editions may appear; it never decides where on the calendar they sit, so
+ * there is no conflict to resolve between the two.
+ */
+function timelineSelection(v: unknown, path: string, allowed: readonly string[]): TimelineSelection {
+  const o = objOpt(v, path, ['mode'], allowed.filter((k) => k !== 'mode'));
+  const mode = oneOf(o.mode, `${path}.mode`, SELECTION_MODES);
+  const out: TimelineSelection = { mode };
+  if ('editionIds' in o) out.editionIds = idList(o.editionIds, `${path}.editionIds`, 'an edition id');
+  if (mode !== 'auto' && !out.editionIds?.length) fail(`${path}.editionIds`, 'choose at least one edition');
+  if ('sports' in o) out.sports = slugList(o.sports, `${path}.sports`, SLUG, 'a sport slug');
+  if ('events' in o) out.events = slugList(o.events, `${path}.events`, SLUG, 'an event slug');
+  if ('exclude' in o) out.exclude = idList(o.exclude, `${path}.exclude`, 'an edition id');
+  if ('timing' in o) {
+    const list = arr(o.timing, `${path}.timing`, EDITION_TIMINGS.length).map((x, i) => oneOf(x, `${path}.timing[${i}]`, EDITION_TIMINGS));
+    if (new Set(list).size !== list.length) fail(`${path}.timing`, 'contains the same timing twice');
+    if (!list.length) fail(`${path}.timing`, 'choose at least one timing, or leave it unset for all of them');
+    out.timing = list;
+  }
+  if ('fallback' in o) {
+    const fallback = oneOf(o.fallback, `${path}.fallback`, FALLBACK_POLICIES);
+    if (mode === 'auto') fail(`${path}.fallback`, 'replacement of chosen editions needs the manual or mixed mode');
+    out.fallback = fallback;
+  }
+  if ('emptyState' in o) out.emptyState = emptyState(o.emptyState, `${path}.emptyState`);
+  return out;
+}
+
 /** The selection validator for one section type, or null where the type takes none. */
 function selectionFor(type: HomeSection['type'], v: unknown, path: string) {
   if (type === 'featuredEvents') return eventSelection(v, path, EVENT_SELECTION_FIELDS);
   if (type === 'sportsGrid') return sportSelection(v, path, SPORT_SELECTION_FIELDS);
   if (type === 'upcomingEditions') return editionSelection(v, path, EDITION_SELECTION_FIELDS);
+  if (type === 'editionTimeline') return timelineSelection(v, path, TIMELINE_SELECTION_FIELDS);
   return null;
 }
 
@@ -505,7 +537,7 @@ function sectionHeader(v: unknown, path: string, allowed: readonly (keyof Sectio
 }
 
 function section(v: unknown, path: string): HomeSection {
-  const type = oneOf((v as Obj | null)?.type, `${path}.type`, ['intro', 'featured', 'articles', 'featuredEvents', 'sportsGrid', 'upcomingEditions', 'block', 'adSlot'] as const);
+  const type = oneOf((v as Obj | null)?.type, `${path}.type`, ['intro', 'featured', 'articles', 'featuredEvents', 'sportsGrid', 'upcomingEditions', 'editionTimeline', 'block', 'adSlot'] as const);
   // `container` is optional everywhere it is supported: only accepted as a key when the stored
   // document actually carries it, so earlier documents keep validating untouched.
   const hasContainer = !!v && typeof v === 'object' && Object.hasOwn(v as Obj, 'container');
@@ -547,6 +579,7 @@ function section(v: unknown, path: string): HomeSection {
     case 'featured': { const legacy = !Object.hasOwn(v as Obj, 'layout'); const { o, ...b } = base(['label', 'source', 'count', ...(legacy ? [] : ['layout'])]); const layout = legacy ? 'lead-grid' : oneOf(o.layout, `${path}.layout`, ['lead-grid', 'grid'] as const); checkGridLayout(path, layout, b.grid, b.cards, b.mobile); return { ...b, type, label: text(o.label, `${path}.label`, 60), source: source(o.source, `${path}.source`), count: int(o.count, `${path}.count`, 1, 4), ...(legacy ? {} : { layout }) }; }
     case 'articles': { const { o, ...b } = base(['eyebrow', 'title', 'layout', 'source', 'count', 'moreLink']); const layout = oneOf(o.layout, `${path}.layout`, ['lead-grid', 'grid', 'list'] as const); checkGridLayout(path, layout, b.grid, b.cards, b.mobile); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true), layout, source: source(o.source, `${path}.source`), count: int(o.count, `${path}.count`, 1, 12), moreLink: cta(o.moreLink, `${path}.moreLink`) }; }
     case 'featuredEvents': case 'upcomingEditions': { const { o, ...b } = base(['eyebrow', 'title', 'count']); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true), count: int(o.count, `${path}.count`, 1, 12) } as HomeSection; }
+    case 'editionTimeline': { const { o, ...b } = base(['eyebrow', 'title', 'count']); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true), count: int(o.count, `${path}.count`, 1, 12) } as HomeSection; }
     case 'sportsGrid': { const { o, ...b } = base(['eyebrow', 'title']); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80), title: text(o.title, `${path}.title`, 120, true) } as HomeSection; }
     case 'block': { const { o, ...b } = base(['blockId']); return { ...b, type, blockId: id(o.blockId, `${path}.blockId`) }; }
     case 'adSlot': { const { o, ...b } = base(['slot']); return { ...b, type, slot: oneOf(o.slot, `${path}.slot`, ['HOMEPAGE_TOP', 'HOMEPAGE_MIDDLE'] as const) }; }

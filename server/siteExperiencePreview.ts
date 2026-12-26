@@ -73,7 +73,7 @@ export interface PreviewItem {
 /** SS-DEV-03E: the preview of one non-article section's content selection. */
 export interface PreviewEntitySection {
   id: string;
-  type: 'featuredEvents' | 'sportsGrid' | 'upcomingEditions';
+  type: 'featuredEvents' | 'sportsGrid' | 'upcomingEditions' | 'editionTimeline';
   heading: string;
   state: PreviewState;
   explanation: string;
@@ -226,11 +226,11 @@ export async function previewHomepage(document: unknown): Promise<{ error: strin
     });
   }
   // ── SS-DEV-03E: the three entity sections, in document order ──────────
-  const ENTITY_NOUN = { featuredEvents: 'event', sportsGrid: 'sport', upcomingEditions: 'edition' } as const;
-  const resolvedEntities = new Map(resolved.filter((r) => r.type === 'featuredEvents' || r.type === 'sportsGrid' || r.type === 'upcomingEditions').map((r) => [r.id, r]));
+  const ENTITY_NOUN = { featuredEvents: 'event', sportsGrid: 'sport', upcomingEditions: 'edition', editionTimeline: 'edition' } as const;
+  const resolvedEntities = new Map(resolved.filter((r) => r.type === 'featuredEvents' || r.type === 'sportsGrid' || r.type === 'upcomingEditions' || r.type === 'editionTimeline').map((r) => [r.id, r]));
   const contentSections: PreviewEntitySection[] = [];
   for (const s of homepage.sections) {
-    if (s.type !== 'featuredEvents' && s.type !== 'sportsGrid' && s.type !== 'upcomingEditions') continue;
+    if (s.type !== 'featuredEvents' && s.type !== 'sportsGrid' && s.type !== 'upcomingEditions' && s.type !== 'editionTimeline') continue;
     const noun = ENTITY_NOUN[s.type];
     if (!s.enabled) {
       contentSections.push({ id: s.id, type: s.type, heading: s.title, state: 'disabled', explanation: explainEntities('disabled', undefined, noun, false), items: [] });
@@ -241,6 +241,9 @@ export async function previewHomepage(document: unknown): Promise<{ error: strin
     const items: PreviewItem[] = !out ? []
       : out.type === 'featuredEvents' ? out.events.map((e) => ({ id: e.id, title: e.name, detail: e.sportName }))
       : out.type === 'sportsGrid' ? out.sports.map((x) => ({ id: x.id, title: x.name, detail: `${x.articleCount} article(s) · ${x.eventCount} event(s)` }))
+      // SS-DEV-04D: a timeline's items are the month on screen, and the month
+      // is named in the detail so an editor can see which one resolved.
+      : out.type === 'editionTimeline' ? out.editions.map((ed) => ({ id: ed.id, title: ed.title, detail: `${ed.sportName} · ${ed.startDate ?? 'no start date'}${ed.imageSource ? ` · image: ${ed.imageSource}` : ' · no image'}` }))
       : out.editions.map((ed) => ({ id: ed.id, title: ed.title, detail: `${ed.sportName}${ed.startDate ? ` · ${ed.startDate}` : ''}` }));
     const message = s.selection?.emptyState?.kind === 'message' ? s.selection.emptyState.text : undefined;
     const state: PreviewState = !out ? (d?.outcome.state === 'hidden' ? 'hidden' : 'empty') : items.length ? 'rendered' : 'empty';

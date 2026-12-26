@@ -21,14 +21,15 @@ import React from 'react';
 import { useApp } from '../../../context/AppContext';
 import { editionTiming } from '../../../lib/eventTiming';
 import {
-  EDITION_SORTS, EVENT_SCOPES, EVENT_SORTS, SELECTION_MODES, SPORT_SORTS,
-  type EditionSelection, type EventSelection, type HomepageConfig, type HomeSection, type SportSelection,
+  EDITION_SORTS, EDITION_TIMINGS, EVENT_SCOPES, EVENT_SORTS, SELECTION_MODES, SPORT_SORTS,
+  type EditionSelection, type EditionTimingChoice, type EventSelection, type HomepageConfig, type HomeSection,
+  type SportSelection, type TimelineSelection,
 } from '../../../lib/siteExperience/types';
 import { EntityPicker, Select, Text, Toggle, inputClass, labelClass, type PickerOption } from './fields';
 import { ContentPreview } from './SectionPreview';
 
-type Selectable = Extract<HomeSection, { type: 'featuredEvents' | 'sportsGrid' | 'upcomingEditions' }>;
-type AnySelection = EventSelection | SportSelection | EditionSelection;
+type Selectable = Extract<HomeSection, { type: 'featuredEvents' | 'sportsGrid' | 'upcomingEditions' | 'editionTimeline' }>;
+type AnySelection = EventSelection | SportSelection | EditionSelection | TimelineSelection;
 
 const MAX_SELECTED = 24;
 const opts = <T extends string>(values: readonly T[], labels: Record<T, string>): [string, string][] =>
@@ -50,6 +51,12 @@ const SPORT_SORT_OPTIONS = opts(SPORT_SORTS, {
   most_articles: 'Most articles first', most_events: 'Most events first',
 });
 const EDITION_SORT_OPTIONS = opts(EDITION_SORTS, { soonest: 'Soonest first (default)', latest: 'Latest first', manual: 'My chosen order' });
+/** SS-DEV-04D: which editions a timeline may place at all. */
+const TIMING_LABELS: Record<EditionTimingChoice, string> = {
+  past: 'Finished',
+  ongoing: 'Running now',
+  upcoming: 'Still ahead',
+};
 const FALLBACK_OPTIONS: [string, string][] = [
   ['backfill', 'Replace it from the query (default)'],
   ['leave_gap', 'Leave the gap'],
@@ -63,7 +70,7 @@ export function SectionContentEditor({ section, document, unsaved, onChange }: {
   onChange: (s: HomeSection) => void;
 }) {
   const { sports, events, editions, disciplines } = useApp();
-  if (section.type !== 'featuredEvents' && section.type !== 'sportsGrid' && section.type !== 'upcomingEditions') return null;
+  if (section.type !== 'featuredEvents' && section.type !== 'sportsGrid' && section.type !== 'upcomingEditions' && section.type !== 'editionTimeline') return null;
   const s = section as Selectable;
   const sel = (s.selection ?? {}) as Partial<AnySelection> & { mode?: string };
   const configured = s.selection ? Object.keys(s.selection).length : 0;
@@ -101,13 +108,25 @@ export function SectionContentEditor({ section, document, unsaved, onChange }: {
   });
   const editionOptions: PickerOption[] = eligibleEditions
     .map((ed) => ({ id: ed.id, label: ed.title, detail: `${sports.find((x) => x.slug === ed.sportSlug)?.name ?? ed.sportSlug} · ${ed.startDate ?? 'no start date'}` }));
+  // SS-DEV-04D: a calendar is not restricted to what is still ahead — it shows
+  // the month on screen, past months included — but an edition with no start
+  // date cannot be placed on a calendar at all, so it is never offered.
+  const timelineEditionOptions: PickerOption[] = editions
+    .filter((ed) => {
+      const event = events.find((e) => e.sportSlug === ed.sportSlug && e.slug === ed.eventSlug);
+      return !!event && event.isVisible && visibleSportSlugs.has(ed.sportSlug) && !!ed.startDate;
+    })
+    .map((ed) => ({ id: ed.id, label: ed.title, detail: `${sports.find((x) => x.slug === ed.sportSlug)?.name ?? ed.sportSlug} · ${ed.startDate}` }));
 
   const hint = {
     featuredEvents: 'Which permanent events this section shows. With nothing set it shows the events flagged Featured, newest-looking first — exactly as before.',
     sportsGrid: 'Which sports this grid shows. With nothing set it shows every visible sport in the Sports admin order, unlimited — exactly as before.',
     upcomingEditions: 'Which upcoming editions this section shows. With nothing set it shows the soonest upcoming editions of visible events — exactly as before.',
+    editionTimeline: 'Which editions the championship calendar may place. With nothing set it places every edition of a visible event under the month it starts in, newest month first on screen. The calendar is always chronological, so there is no ordering to choose here.',
   }[s.type];
-  const noun = { featuredEvents: 'event', sportsGrid: 'sport', upcomingEditions: 'edition' }[s.type];
+  const noun = { featuredEvents: 'event', sportsGrid: 'sport', upcomingEditions: 'edition', editionTimeline: 'edition' }[s.type];
+  const isTimeline = s.type === 'editionTimeline';
+  const timing = (sel as TimelineSelection).timing ?? [];
 
   const empty = (sel as { emptyState?: { kind: string; text?: string } }).emptyState;
 
@@ -128,9 +147,9 @@ export function SectionContentEditor({ section, document, unsaved, onChange }: {
           {s.type === 'featuredEvents' && (
             <Select label="Event pool" value={(sel as EventSelection).scope ?? 'featured'} onChange={(v) => set({ scope: v === 'featured' ? undefined : v })} options={SCOPE_OPTIONS} />
           )}
-          {mode !== 'manual' && (
+          {mode !== 'manual' && !isTimeline && (
             <Select label="Order"
-              value={(sel as { sort?: string }).sort ?? { featuredEvents: 'featured', sportsGrid: 'curated', upcomingEditions: 'soonest' }[s.type]}
+              value={(sel as { sort?: string }).sort ?? { featuredEvents: 'featured', sportsGrid: 'curated', upcomingEditions: 'soonest', editionTimeline: 'soonest' }[s.type]}
               onChange={(v) => set({ sort: v })}
               options={(s.type === 'featuredEvents' ? EVENT_SORT_OPTIONS : s.type === 'sportsGrid' ? SPORT_SORT_OPTIONS : EDITION_SORT_OPTIONS)
                 // "My chosen order" needs chosen items to order.
@@ -160,6 +179,30 @@ export function SectionContentEditor({ section, document, unsaved, onChange }: {
           )}
         </div>
 
+        {isTimeline && (
+          <fieldset className="min-w-0">
+            <legend className={labelClass}>Which editions may appear</legend>
+            <div className="mt-1 flex flex-wrap gap-4">
+              {EDITION_TIMINGS.map((t) => (
+                <label key={t} className="inline-flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={timing.length === 0 || timing.includes(t)}
+                    onChange={(e) => {
+                      const next = e.target.checked
+                        ? [...new Set([...(timing.length ? timing : EDITION_TIMINGS), t])]
+                        : (timing.length ? timing : EDITION_TIMINGS).filter((x) => x !== t);
+                      // All three, or none left, means "no filter at all".
+                      set({ timing: next.length === 0 || next.length === EDITION_TIMINGS.length ? undefined : next });
+                    }} />
+                  {TIMING_LABELS[t]}
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400">
+              With all three ticked the calendar places every edition of the month on screen. Untick one to keep that kind out of every month.
+            </p>
+          </fieldset>
+        )}
+
         {s.type === 'sportsGrid' && (
           <Toggle label="Hide sports with no published articles and no visible events"
             checked={!!(sel as SportSelection).hideEmpty} onChange={(hideEmpty) => set({ hideEmpty: hideEmpty || undefined })} />
@@ -180,8 +223,17 @@ export function SectionContentEditor({ section, document, unsaved, onChange }: {
               <EntityPicker label="Chosen editions" noun="edition" max={MAX_SELECTED} options={editionOptions}
                 value={(sel as EditionSelection).editionIds ?? []} onChange={(editionIds) => set({ editionIds })} />
             )}
+            {isTimeline && (
+              <>
+                <EntityPicker label="Chosen editions" noun="edition" max={MAX_SELECTED} options={timelineEditionOptions}
+                  value={(sel as TimelineSelection).editionIds ?? []} onChange={(editionIds) => set({ editionIds })} />
+                <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                  A chosen edition appears only in the month it starts in, and the calendar still orders it by date: choosing editions decides WHICH appear, never where they sit.
+                </p>
+              </>
+            )}
             <p className="text-[11px] text-stone-500 dark:text-stone-400">
-              Only publicly visible {noun}s are offered{s.type === 'upcomingEditions' ? ', and only editions that are still upcoming' : ''}. A chosen {noun} that later stops qualifying is skipped, never shown.
+              Only publicly visible {noun}s are offered{s.type === 'upcomingEditions' ? ', and only editions that are still upcoming' : isTimeline ? ', and only editions that have a start date to place them on' : ''}. A chosen {noun} that later stops qualifying is skipped, never shown.
             </p>
           </>
         )}
@@ -195,7 +247,7 @@ export function SectionContentEditor({ section, document, unsaved, onChange }: {
               value={(sel as EventSelection).groups ?? []} onChange={(v) => set({ groups: v })} />
           </div>
         )}
-        {mode !== 'manual' && s.type === 'upcomingEditions' && (
+        {mode !== 'manual' && (s.type === 'upcomingEditions' || isTimeline) && (
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <EntityPicker label="Only these sports" noun="sport" ordered={false} max={20} options={sportOptions}
               value={(sel as EditionSelection).sports ?? []} onChange={(v) => set({ sports: v })} />
@@ -206,7 +258,7 @@ export function SectionContentEditor({ section, document, unsaved, onChange }: {
 
         {/* ── Exclusions: always win, in every mode ────────────────────── */}
         <EntityPicker label={`Never show these ${noun}s`} noun={noun} ordered={false} max={MAX_SELECTED}
-          options={s.type === 'featuredEvents' ? eventOptions : s.type === 'sportsGrid' ? sportOptions : editionOptions}
+          options={s.type === 'featuredEvents' ? eventOptions : s.type === 'sportsGrid' ? sportOptions : isTimeline ? timelineEditionOptions : editionOptions}
           value={(sel as { exclude?: string[] }).exclude ?? []} onChange={(exclude) => set({ exclude })} />
 
         {/* ── Policies ─────────────────────────────────────────────────── */}
@@ -215,9 +267,18 @@ export function SectionContentEditor({ section, document, unsaved, onChange }: {
             <Select label={`If a chosen ${noun} cannot be shown`} value={(sel as EventSelection).fallback ?? 'backfill'}
               onChange={(v) => set({ fallback: v === 'backfill' ? undefined : v })} options={FALLBACK_OPTIONS} />
           )}
-          <Select label="If the section ends up empty" value={empty?.kind ?? 'hide'}
-            onChange={(v) => set({ emptyState: v === 'hide' ? undefined : { kind: 'message', text: empty?.text || 'Nothing to show right now.' } })}
-            options={[['hide', 'Hide the section (default)'], ['message', 'Show a short message']]} />
+          <Select label={isTimeline ? 'If a month has nothing in it' : 'If the section ends up empty'} value={empty?.kind ?? (isTimeline ? 'default' : 'hide')}
+            onChange={(v) => set({
+              emptyState: v === 'message' ? { kind: 'message', text: empty?.text || 'Nothing to show right now.' }
+                // Only a timeline stores `hide` explicitly: everywhere else hide
+                // IS the absence of the field, which is how it has always been
+                // stored, so an existing section keeps writing the same document.
+                : v === 'hide' && isTimeline ? { kind: 'hide' }
+                : undefined,
+            })}
+            options={isTimeline
+              ? [['default', 'Keep the calendar and say the month is empty (default)'], ['message', 'Show my own message'], ['hide', 'Hide the whole calendar']]
+              : [['hide', 'Hide the section (default)'], ['message', 'Show a short message']]} />
         </div>
         {empty?.kind === 'message' && (
           <Text label="Empty-state message" max={160} value={empty.text ?? ''} onChange={(text) => set({ emptyState: { kind: 'message', text } })} />

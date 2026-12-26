@@ -83,7 +83,9 @@ export function hasCalendarWindow(config: unknown): boolean {
   if (!config || typeof config !== 'object') return false;
   if (Array.isArray(config)) return config.some(hasCalendarWindow);
   const o = config as Record<string, unknown>;
-  if (o.type === 'upcomingEditions') return true;
+  // SS-DEV-04D: a timeline is a calendar by definition — its month window and
+  // its timing buckets are both measured against today's UTC date.
+  if (o.type === 'upcomingEditions' || o.type === 'editionTimeline') return true;
   for (const value of Object.values(o)) if (hasCalendarWindow(value)) return true;
   return false;
 }

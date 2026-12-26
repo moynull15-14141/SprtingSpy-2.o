@@ -26,6 +26,9 @@ import {
 import {
   DEFAULT_EVENT_SORT, DEFAULT_SPORT_SORT, editionOrder, editionPickWhere, editionQueryWhere,
   eventOrder, eventPickWhere, eventQueryWhere, isEmptySport, resolveEntities, sortSports,
+  // SS-DEV-04D: the timeline's month arithmetic and its three bounded queries.
+  monthOf, monthRange, shiftMonth, timelineMonthWhere, timelineOrder, timelinePickWhere,
+  timelineTrackKey, timelineTrackWhere, TIMELINE_MONTHS_BACK, TIMELINE_TRACK_MONTHS,
   type EntityDiagnostics,
 } from './entitySelection';
 import { cached } from '../../publicCache';
@@ -36,7 +39,7 @@ import { utcToday } from '../../../src/lib/eventTiming';
 import { effectiveDocuments } from '../../siteExperience';
 import { toMediaAsset, type MediaAsset } from '../../../src/lib/media';
 import { homepageMediaIds } from '../../../src/lib/siteExperience/media';
-import { inWindow, type ArticleSource, type BlockPlacement, type EditionSelection, type EventSelection, type GlobalBlock, type HomeSection, type SiteExperienceDocs, type SportSelection } from '../../../src/lib/siteExperience/types';
+import { inWindow, type ArticleSource, type BlockPlacement, type EditionSelection, type EventSelection, type GlobalBlock, type HomeSection, type SiteExperienceDocs, type SportSelection, type TimelineSelection } from '../../../src/lib/siteExperience/types';
 import { HOMEPAGE_H1, HOMEPAGE_INTRO, LEGACY_HOMEPAGE_INTRO } from '../../../src/lib/siteExperience/defaults';
 
 export type ResolvedAnnouncement = { id: string; variant: 'breaking' | 'info'; text: string; href: string | null; label?: string };
@@ -78,8 +81,30 @@ export type ResolvedSection =
   | ({ id: string; type: 'featuredEvents'; section: Extract<HomeSection, { type: 'featuredEvents' }>; events: EventSummary[]; emptyMessage?: string } & WithBackground)
   | ({ id: string; type: 'sportsGrid'; section: Extract<HomeSection, { type: 'sportsGrid' }>; sports: (ReturnType<typeof toSport> & { articleCount: number; eventCount: number })[]; emptyMessage?: string } & WithBackground)
   | ({ id: string; type: 'upcomingEditions'; section: Extract<HomeSection, { type: 'upcomingEditions' }>; editions: (ReturnType<typeof toEdition> & { sportName: string; url: string })[]; emptyMessage?: string } & WithBackground)
+  | ({
+      id: string; type: 'editionTimeline'; section: Extract<HomeSection, { type: 'editionTimeline' }>;
+      /** The month on screen, `YYYY-MM`. */
+      month: string;
+      /** The month track, in order, with whether each month has anything to show. */
+      months: { month: string; count: number }[];
+      editions: TimelineEdition[];
+      emptyMessage?: string;
+    } & WithBackground)
   | ({ id: string; type: 'block'; section: Extract<HomeSection, { type: 'block' }>; block: ResolvedBlock } & WithBackground)
   | { id: string; type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE' };
+
+/**
+ * One edition on the timeline. `image` is the edition's own eligible artwork,
+ * else its parent event's, else null — the renderer draws its editorial plate
+ * for null rather than the resolver inventing one.
+ */
+export type TimelineEdition = ReturnType<typeof toEdition> & {
+  sportName: string;
+  url: string;
+  image: MediaAsset | null;
+  /** Where the image came from, for evidence and the CMS preview. */
+  imageSource: 'edition' | 'event' | null;
+};
 
 /** Resolves the homepage sections, in order, skipping disabled and empty ones. */
 export async function getHomepageSections(
@@ -91,6 +116,12 @@ export async function getHomepageSections(
    * in the public page payload.
    */
   diagnostics?: Map<string, SelectionDiagnostics | EntityDiagnostics>,
+  /**
+   * SS-DEV-04D: the month each timeline section is showing, by section id,
+   * already validated by the caller. A section with no entry shows the current
+   * month. Independent instances therefore never share navigation state.
+   */
+  months?: ReadonlyMap<string, string>,
 ): Promise<ResolvedSection[]> {
   const prisma = await db();
   const sections = docs.homepage.sections.filter((s) => s.enabled);
@@ -152,7 +183,47 @@ export async function getHomepageSections(
   const chosenEventIds = eventSections.flatMap((x) => x.selection?.eventIds ?? []);
   const chosenEditionIds = editionSections.flatMap((x) => x.selection?.editionIds ?? []);
 
-  const [manual, sportRows, articleSources, eventCandidateRows, editionCandidates, chosenEventRows, chosenEditionRows] = await Promise.all([
+  // ── SS-DEV-04D: the timeline's three bounded queries ──────────────────
+  // A timeline's candidate query is its filters AND the month on screen, so
+  // two timelines showing different months are two queries and two cache
+  // keys, while two showing the same month and the same filters are one.
+  const timelineSections = sections.filter((x): x is Extract<HomeSection, { type: 'editionTimeline' }> => x.type === 'editionTimeline');
+  const thisMonth = monthOf(today);
+  /** The month one timeline is showing: the validated parameter, else the current month. */
+  const monthFor = (id: string) => months?.get(id) ?? thisMonth;
+  const timelineFilterKey = (sel?: TimelineSelection) => canonicalJson({ sports: sel?.sports ?? [], events: sel?.events ?? [], exclude: sel?.exclude ?? [], timing: [...(sel?.timing ?? [])].sort(), today });
+  const timelineKey = (s: Extract<HomeSection, { type: 'editionTimeline' }>) => `${monthFor(s.id)}|${timelineFilterKey(s.selection)}`;
+  const timelinePlan = plan(timelineSections, timelineKey);
+  /** The first month of a section's track; the track query is keyed on it too. */
+  const trackStartFor = (s: Extract<HomeSection, { type: 'editionTimeline' }>) => shiftMonth(monthFor(s.id), -TIMELINE_MONTHS_BACK);
+  // COR-04D-01: the indicators read the selection mode too, so the mode and any
+  // chosen ids are part of the query's identity — otherwise an automatic and a
+  // manual timeline over the same filters would share one wrong answer.
+  const trackKeyFor = (sec: Extract<HomeSection, { type: 'editionTimeline' }>) =>
+    `${trackStartFor(sec)}|${timelineFilterKey(sec.selection)}|${timelineTrackKey(sec.selection)}`;
+  const trackPlan = new Map<string, Extract<HomeSection, { type: 'editionTimeline' }>[]>();
+  for (const sec of timelineSections) {
+    const k = trackKeyFor(sec);
+    trackPlan.set(k, [...(trackPlan.get(k) ?? []), sec]);
+  }
+  // Manual picks are judged month by month: a pick outside the month on screen
+  // is simply not a candidate there, so each (month, filters) group asks once.
+  const timelinePickPlan = new Map<string, { secs: Extract<HomeSection, { type: 'editionTimeline' }>[]; ids: string[] }>();
+  for (const sec of timelineSections) {
+    const ids = sec.selection?.editionIds ?? [];
+    if (!ids.length) continue;
+    const k = timelineKey(sec);
+    const entry = timelinePickPlan.get(k) ?? { secs: [], ids: [] };
+    entry.secs.push(sec);
+    entry.ids.push(...ids);
+    timelinePickPlan.set(k, entry);
+  }
+  // Everything a timeline card can show about an edition, plus the parent
+  // event's artwork for the fallback, in the SAME row — so the media fallback
+  // costs no query per edition and no second round trip per section.
+  const timelineInclude = { event: { select: { name: true, featuredMediaId: true, featuredImage: true } } } as const;
+
+  const [manual, sportRows, articleSources, eventCandidateRows, editionCandidates, chosenEventRows, chosenEditionRows, timelineRows, timelineTrackRows, timelinePickRows] = await Promise.all([
     publicArticles(manualIds),
     has('sportsGrid') || has('upcomingEditions') ? prisma.sport.findMany({ where: { isVisible: true }, orderBy: { order: 'asc' }, include: { iconMedia: { select: { url: true, variants: true } } } }) : Promise.resolve([]),
     loadQueries(queries, budgets, totalsWanted, strictManual),
@@ -164,12 +235,40 @@ export async function getHomepageSections(
     })] as const)),
     chosenEventIds.length ? prisma.sportEvent.findMany({ where: eventPickWhere(chosenEventIds) }) : Promise.resolve([]),
     chosenEditionIds.length ? prisma.eventEdition.findMany({ where: editionPickWhere(chosenEditionIds, today) }) : Promise.resolve([]),
+    // (A) the month on screen, at most each section's own count of rows.
+    Promise.all([...timelinePlan].map(async ([k, { sections: secs, take }]) => [k, await prisma.eventEdition.findMany({
+      where: timelineMonthWhere(secs[0].selection, monthFor(secs[0].id), today), orderBy: timelineOrder(), take, include: timelineInclude,
+    })] as const)),
+    // (B) the month indicators. COR-04D-01: an aggregate, not a capped row
+    // scan. Grouping by start date returns one row per DISTINCT date in the
+    // window, so the result is bounded by the calendar itself (at most ~366
+    // rows for twelve months) rather than by an arbitrary cap that would
+    // under-count a busy year. Still one query for the whole track: no
+    // per-month and no per-edition round trip.
+    Promise.all([...trackPlan].map(async ([k, secs]) => [k, await prisma.eventEdition.groupBy({
+      by: ['startDate'],
+      where: timelineTrackWhere(secs[0].selection, trackStartFor(secs[0]), today),
+      _count: { _all: true },
+    })] as const)),
+    // (C) the chosen editions that are eligible in that month.
+    Promise.all([...timelinePickPlan].map(async ([k, { secs, ids }]) => [k, await prisma.eventEdition.findMany({
+      where: timelinePickWhere(ids, secs[0].selection, monthFor(secs[0].id), today), include: timelineInclude,
+    })] as const)),
   ]);
   const { candidates: automatic, totals, strictAllowed } = articleSources;
   // Every event row the page could show, summarised in ONE pass — candidates
   // and manual picks together — so adding a selection adds no query per event.
   const allEventRows = [...new Map([...eventCandidateRows.flatMap(([, rows]) => rows), ...chosenEventRows].map((r) => [r.id, r])).values()];
-  const [eventSummaries, counts] = await Promise.all([
+  // SS-DEV-04D: every Media Library id a timeline card could use — the
+  // edition's own artwork and its parent event's — in ONE lookup for the whole
+  // page, filtered by the same restricted-copyright gate as every other public
+  // image. An id absent from the result simply has no image, so a restricted,
+  // deleted or unpublished asset falls through to the next candidate and then
+  // to the renderer's editorial plate.
+  const timelineMediaIds = [...new Set([...timelineRows.flatMap(([, rows]) => rows), ...timelinePickRows.flatMap(([, rows]) => rows)]
+    .flatMap((r) => [r.featuredMediaId, r.event?.featuredMediaId])
+    .filter((id): id is string => !!id))];
+  const [eventSummaries, counts, timelineMedia] = await Promise.all([
     summarizeEvents(allEventRows),
     has('sportsGrid')
       ? Promise.all([
@@ -177,7 +276,11 @@ export async function getHomepageSections(
           prisma.sportEvent.groupBy({ by: ['sportSlug'], where: visibleEventWhere(), _count: { _all: true } }),
         ])
       : Promise.resolve(null),
+    timelineMediaIds.length
+      ? prisma.mediaItem.findMany({ where: { id: { in: timelineMediaIds }, copyrightReview: { not: 'restricted' } } })
+      : Promise.resolve([]),
   ]);
+  const timelineMediaById = new Map(timelineMedia.map((m) => [m.id, toMediaAsset(m)]));
 
   // Article sections resolve top to bottom so later automatic sections skip what is already shown.
   const scope = createDedupeScope();
@@ -199,6 +302,33 @@ export async function getHomepageSections(
   const eventsForKey = new Map<string, EventSummary[]>(eventCandidateRows.map(([k, rows]) => [k, rows.map((r) => eventById.get(r.id)).filter((e): e is EventSummary => !!e)]));
   const editionsForKey = new Map(editionCandidates);
   const chosenEditionById = new Map(chosenEditionRows.map((r) => [r.id, r]));
+  // SS-DEV-04D: the timeline's three result sets, indexed once for every
+  // section to read, and the month counts folded out of the track dates.
+  type TimelineRow = (typeof timelineRows)[number][1][number];
+  const timelineForKey = new Map<string, TimelineRow[]>(timelineRows.map(([k, rows]) => [k, rows]));
+  const timelinePickForKey = new Map<string, Map<string, TimelineRow>>(
+    timelinePickRows.map(([k, rows]) => [k, new Map(rows.map((r) => [r.id, r]))]),
+  );
+  const timelineCountsForKey = new Map<string, Map<string, number>>(timelineTrackRows.map(([k, rows]) => {
+    const counts = new Map<string, number>();
+    for (const r of rows) if (r.startDate) counts.set(monthOf(r.startDate), (counts.get(monthOf(r.startDate)) ?? 0) + Number(r._count._all));
+    return [k, counts];
+  }));
+  /** One edition, dressed for the timeline: name, link and the image fallback chain. */
+  const toTimelineEdition = (row: TimelineRow): TimelineEdition => {
+    const { event, ...ed } = row;
+    const own = ed.featuredMediaId ? timelineMediaById.get(ed.featuredMediaId) ?? null : null;
+    // The parent event's artwork stands in only when the edition has none of
+    // its own AND the relationship is present and eligible. Nothing else.
+    const parent = !own && event?.featuredMediaId ? timelineMediaById.get(event.featuredMediaId) ?? null : null;
+    return {
+      ...toEdition(ed),
+      sportName: sportName.get(ed.sportSlug) || ed.sportSlug,
+      url: editionPath(ed.sportSlug, ed.eventSlug, ed.year),
+      image: own ?? parent,
+      imageSource: own ? 'edition' : parent ? 'event' : null,
+    };
+  };
   const sportCounts = {
     articles: new Map<string, number>((counts?.[0] ?? []).map((c) => [c.sportSlug, Number(c._count._all)])),
     events: new Map<string, number>((counts?.[1] ?? []).map((c) => [c.sportSlug, Number(c._count._all)])),
@@ -297,6 +427,49 @@ export async function getHomepageSections(
         if (emptyEditions?.kind === 'message') out.push({ id: s.id, type: s.type, section: s, editions: [], emptyMessage: emptyEditions.text });
         break;
       }
+      case 'editionTimeline': {
+        const sel: TimelineSelection | undefined = s.selection;
+        const month = monthFor(s.id);
+        const key = timelineKey(s);
+        const resolution = resolveEntities({
+          mode: sel?.mode ?? 'auto',
+          ids: sel?.editionIds ?? [],
+          // A chosen edition is eligible only if it passed the same month,
+          // timing, visibility and exclusion gates as an automatic candidate.
+          eligible: timelinePickForKey.get(key) ?? new Map<string, TimelineRow>(),
+          automatic: timelineForKey.get(key) ?? [],
+          limit: s.count,
+          exclude: sel?.exclude,
+          fallback: sel?.fallback,
+        });
+        diagnostics?.set(s.id, resolution.diagnostics);
+        if (resolution.hidden) break;
+        // The calendar is chronological whatever the selection did: a manual
+        // pick chooses which editions appear, never where they sit. The sort
+        // repeats the SQL order so a mixed set lands in one sequence.
+        const editions = resolution.items
+          .map(toTimelineEdition)
+          .sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? '') || (a.endDate ?? '').localeCompare(b.endDate ?? '') || a.year - b.year || a.id.localeCompare(b.id));
+        const trackCounts = timelineCountsForKey.get(trackKeyFor(s)) ?? new Map<string, number>();
+        const trackStart = trackStartFor(s);
+        const monthsTrack = Array.from({ length: TIMELINE_TRACK_MONTHS }, (_, i) => {
+          const m = shiftMonth(trackStart, i);
+          return { month: m, count: trackCounts.get(m) ?? 0 };
+        });
+        // A calendar with an empty month is still a calendar: unlike a feed it
+        // keeps its navigation, so a visitor can move to a month that has
+        // something in it. That is the ONLY place the timeline departs from the
+        // shared empty-state contract, and only for the default: `hide_section`
+        // still hides it outright, an explicit `hide` empty state still drops
+        // it, and a configured message still replaces the built-in line.
+        const emptyTimeline = sel?.emptyState;
+        if (editions.length === 0 && emptyTimeline?.kind === 'hide') break;
+        out.push({
+          id: s.id, type: s.type, section: s, month, months: monthsTrack, editions,
+          ...(editions.length === 0 && emptyTimeline?.kind === 'message' ? { emptyMessage: emptyTimeline.text } : {}),
+        });
+        break;
+      }
       case 'block': { const block = layout.blocks.find((b) => b.id === s.blockId && b.placements.includes('homepage')); if (block) out.push({ id: s.id, type: 'block', section: s, block }); break; }
     }
   }
@@ -330,10 +503,16 @@ export const cachedSiteLayout = cached('siteLayout', () => getSiteLayout({ previ
  * including when the published document has changed in another process, which
  * cannot invalidate this one's cache.
  */
+type HomepageCacheInput = { layout: SiteLayout; months?: ReadonlyMap<string, string> };
 const cachedHomepageSections = cachedLayout(
   'homepageSections',
-  (layout: SiteLayout) => layoutIdentity('homepage', layout.docs.homepage),
-  (layout: SiteLayout) => getHomepageSections(layout.docs, layout),
+  // SS-DEV-04D: a timeline's month is part of what the entry contains, so it
+  // is part of the entry's identity. The months are folded in ONLY when a
+  // request actually carries one, so every existing key is unchanged and a
+  // homepage without a timeline keeps sharing the single entry it always had.
+  ({ layout, months }: HomepageCacheInput) =>
+    layoutIdentity('homepage', months?.size ? { doc: layout.docs.homepage, months: [...months].sort(([a], [b]) => a.localeCompare(b)) } : layout.docs.homepage),
+  ({ layout, months }: HomepageCacheInput) => getHomepageSections(layout.docs, layout, undefined, months),
 );
 
 /**
@@ -343,7 +522,7 @@ const cachedHomepageSections = cachedLayout(
  * public cache, so an unpublished draft can never be served to a visitor.
  * Everyone else shares one entry per published configuration.
  */
-export async function resolveHomepageSections(layout: SiteLayout): Promise<ResolvedSection[]> {
-  if (layout.preview) return getHomepageSections(layout.docs, layout);
-  return cachedHomepageSections(layout);
+export async function resolveHomepageSections(layout: SiteLayout, months?: ReadonlyMap<string, string>): Promise<ResolvedSection[]> {
+  if (layout.preview) return getHomepageSections(layout.docs, layout, undefined, months);
+  return cachedHomepageSections({ layout, months });
 }

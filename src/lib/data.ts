@@ -11,6 +11,8 @@ import { searchPublic } from '../../server/services/public/search';
 import { featureFlags } from '../../server/features';
 import { cookies } from 'next/headers';
 import { cachedSiteLayout, getSiteLayout, resolveHomepageSections } from '../../server/services/public/siteLayout';
+import { monthOf, parseMonthInRange } from '../../server/services/public/entitySelection';
+import { utcToday } from './eventTiming';
 import { SITE_PREVIEW_COOKIE } from './siteExperience/preview';
 import { BRANDING } from '../config/branding';
 
@@ -100,4 +102,44 @@ export const getSiteLayoutForRequest = cache(async () => {
 // SS-DEV-02G: the layout cache and the homepage's cache identity live with the
 // consumer, in siteLayout.ts, so this file stays a request-scoped wrapper and
 // the production path is the one the verification suite exercises.
-export const getHomepage = cache(async () => resolveHomepageSections(await getSiteLayoutForRequest()));
+/**
+ * SS-DEV-04D: `months` carries the validated `YYYY-MM` each timeline section is
+ * showing. It is part of the cache identity, not of the document, so a homepage
+ * with no timeline keeps exactly the key and the single shared entry it had.
+ * `cache` is per request, so the map is stable within one render.
+ */
+export const getHomepage = cache(async (months?: ReadonlyMap<string, string>) =>
+  resolveHomepageSections(await getSiteLayoutForRequest(), months));
+
+/**
+ * The timeline months one request asked for, read from its query string.
+ *
+ * A timeline navigates with `m.<sectionId>=YYYY-MM`. Anything else — a bad
+ * month, a month outside the accepted range, a repeated parameter, an unknown
+ * or disabled section, a parameter that is not a month at all — is ignored
+ * rather than rejected, so a crafted URL can only ever produce the current
+ * month. The section ids come from the document, so a parameter naming a
+ * section that does not exist, or one that is not a timeline, contributes
+ * nothing at all and cannot fragment the cache.
+ *
+ * COR-04D-02: a parameter naming the CURRENT month is dropped too. It asks for
+ * exactly what the default already shows, so keeping it would mint a second
+ * cache entry holding an identical page. The number of entries one timeline can
+ * ever produce is therefore `TIMELINE_RANGE_MONTHS - 1` plus the default.
+ */
+export function timelineMonthsFromQuery(
+  searchParams: Record<string, string | string[] | undefined> | undefined,
+  timelineIds: readonly string[],
+  today: string = utcToday(),
+): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!searchParams) return out;
+  const current = monthOf(today);
+  for (const id of timelineIds) {
+    const raw = searchParams[`m.${id}`];
+    // A repeated parameter is ambiguous, so it is treated as absent.
+    const month = parseMonthInRange(Array.isArray(raw) ? (raw.length === 1 ? raw[0] : undefined) : raw, today);
+    if (month && month !== current) out.set(id, month);
+  }
+  return out;
+}

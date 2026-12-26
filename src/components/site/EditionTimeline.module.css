@@ -1,0 +1,106 @@
+/**
+ * SS-DEV-04D — the championship event timeline.
+ *
+ * Native scrolling and scroll snapping only: no carousel library, no animation
+ * library, no hydration. The month track is a list of links, so it works with
+ * JavaScript disabled and is keyboard navigable without a single key handler.
+ */
+
+.track {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+  margin: 0 0 1.25rem;
+  padding: 0 0 0.5rem;
+  border-bottom: 1px solid var(--ss-line);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  /* A horizontal strip must never widen the page: it scrolls inside itself. */
+  max-width: 100%;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+}
+.track::-webkit-scrollbar { height: 6px; }
+.track::-webkit-scrollbar-thumb { background: var(--ss-line-strong); border-radius: 3px; }
+
+.month {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  /* The screen-reader label inside is absolutely positioned (.sr-only). Without
+     a positioned ancestor its containing block is the page itself, so it would
+     escape this scroller and widen the document on a phone. */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.4375rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: var(--ss-tracking-nav);
+  text-transform: uppercase;
+  color: var(--ss-ink-soft);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+.month:hover { color: var(--ss-ink); background: var(--ss-surface-sunken); }
+.month .year { font-size: 0.625rem; font-weight: 600; letter-spacing: 0.08em; color: var(--ss-ink-muted); }
+
+/* The selected month: one unmistakable indicator, not a colour hint alone. */
+.month[data-selected] {
+  color: var(--ss-ink);
+  border-color: var(--ss-line-strong);
+  background: var(--ss-surface-raised);
+  box-shadow: inset 0 -2px 0 var(--ss-accent);
+}
+.month[data-selected] .year { color: var(--ss-accent); }
+
+/* A month with nothing in it is still reachable; it simply reads as quiet. */
+.month[data-empty] { color: var(--ss-ink-muted); }
+.month[data-empty] .year { opacity: 0.7; }
+/* A dot marks a month that has editions, so the indicator is not colour alone. */
+.month .dot { display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--ss-accent); margin: 0.1875rem auto 0; }
+
+.step {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 0.625rem;
+  border-radius: 0.5rem;
+  color: var(--ss-ink-soft);
+  text-decoration: none;
+  font-size: 0.875rem;
+}
+.step:hover { color: var(--ss-accent-strong); background: var(--ss-surface-sunken); }
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+}
+@media (min-width: 640px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.empty {
+  margin: 0;
+  padding: 1.75rem 0;
+  border-top: 1px solid var(--ss-line);
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  color: var(--ss-ink-soft);
+}
+
+/* The month on screen, named in words above the cards. */
+.caption {
+  margin: 0 0 0.875rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: var(--ss-tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--ss-ink-muted);
+}

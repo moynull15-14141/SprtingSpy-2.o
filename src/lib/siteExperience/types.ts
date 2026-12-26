@@ -278,6 +278,8 @@ export const ARTICLE_CARD_FIELDS = ['presentation', 'variant', 'aspect', 'showIm
 export const EVENT_CARD_FIELDS = ['showDescription', 'showVenue'] as const;
 export const SPORT_TILE_FIELDS = ['showTagline', 'showEventCount', 'showArticleCount'] as const;
 export const EDITION_CARD_FIELDS = ['showVenue', 'showPurse', 'showDates'] as const;
+/** SS-DEV-04D: a timeline card is an edition card that can also carry editorial photography. */
+export const TIMELINE_CARD_FIELDS = ['showImage', 'showVenue', 'showPurse', 'showDates'] as const;
 
 /* ── SS-DEV-03D: grid and responsive ───────────────────────────────────────
  * `columns` is the desktop intent; the existing Tailwind ladder keeps tablet
@@ -484,12 +486,46 @@ export interface EditionSelection {
   emptyState?: EmptyStatePolicy;
 }
 
+/* ── SS-DEV-04D: the championship event timeline ───────────────────────────
+ * The timeline is a calendar, not a feed: the month on screen is the window,
+ * so it deliberately does NOT take `withinDays`, `fromDate`, `toDate` or
+ * `sort`. Dropping the relative window keeps `hasRelativeWindow` false, and
+ * dropping the sort is the honest answer to a chronological presentation —
+ * a manual pick still chooses WHICH editions appear, never WHERE on the
+ * calendar they sit.
+ *
+ * `timing` selects which editions are eligible at all, by the existing
+ * `editionTimingWhere` buckets. Absent means every bucket, so the calendar
+ * shows a month's editions whether they are past, running or still ahead.
+ */
+export const EDITION_TIMINGS = ['past', 'ongoing', 'upcoming'] as const;
+export type EditionTimingChoice = (typeof EDITION_TIMINGS)[number];
+
+export interface TimelineSelection {
+  mode: SelectionMode;
+  /** Chosen editions, by edition id. Order is ignored: the calendar is chronological. */
+  editionIds?: string[];
+  /** Narrow the automatic query to these sports, by slug. */
+  sports?: string[];
+  /** Narrow the automatic query to these events, by event slug. */
+  events?: string[];
+  /** Edition ids never to show. */
+  exclude?: string[];
+  /** Eligible timing buckets. Absent means all three. */
+  timing?: EditionTimingChoice[];
+  /** Replacement of unavailable manual picks. Absent means `backfill`. */
+  fallback?: FallbackPolicy;
+  /** What an empty month does. Absent means an in-place empty month notice. */
+  emptyState?: EmptyStatePolicy;
+}
+
 /** The selection field names each section type accepts. Mirrored by the validator. */
 export const EVENT_SELECTION_FIELDS = ['mode', 'eventIds', 'scope', 'sports', 'groups', 'exclude', 'sort', 'fallback', 'emptyState'] as const;
 export const SPORT_SELECTION_FIELDS = ['mode', 'sportSlugs', 'exclude', 'sort', 'limit', 'hideEmpty', 'emptyState'] as const;
 export const EDITION_SELECTION_FIELDS = ['mode', 'editionIds', 'sports', 'events', 'exclude', 'withinDays', 'fromDate', 'toDate', 'sort', 'fallback', 'emptyState'] as const;
+export const TIMELINE_SELECTION_FIELDS = ['mode', 'editionIds', 'sports', 'events', 'exclude', 'timing', 'fallback', 'emptyState'] as const;
 /** Section types that take a content selection of their own. */
-export const SELECTION_TYPES = ['featuredEvents', 'sportsGrid', 'upcomingEditions'] as const;
+export const SELECTION_TYPES = ['featuredEvents', 'sportsGrid', 'upcomingEditions', 'editionTimeline'] as const;
 
 export type HomeSection =
   | (SectionBase & { type: 'intro'; eyebrow: string; title: string; text: string; primaryCta: CtaLink | null; secondaryCta: CtaLink | null; appearance?: IntroAppearance; container?: SectionContainer; mobile?: SectionMobile })
@@ -498,6 +534,7 @@ export type HomeSection =
   | (SectionBase & { type: 'featuredEvents'; eyebrow: string; title: string; count: number; selection?: EventSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
   | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string; selection?: SportSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
   | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number; selection?: EditionSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
+  | (SectionBase & { type: 'editionTimeline'; eyebrow: string; title: string; count: number; selection?: TimelineSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
   | (SectionBase & { type: 'block'; blockId: string; container?: SectionContainer; mobile?: SectionMobile })
   | (SectionBase & { type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE' });
 

@@ -36,8 +36,9 @@ import { editionTimingOrder, editionTimingWhere, _visibleEventWhere as visibleEv
 import type { SectionOutcome } from './contentQuery';
 import type {
   EditionSelection, EditionSort, EventSelection, EventSort, FallbackPolicy,
-  SelectionMode, SportSelection, SportSort,
+  SelectionMode, SportSelection, SportSort, TimelineSelection, EditionTimingChoice,
 } from '../../../src/lib/siteExperience/types';
+import { EDITION_TIMINGS } from '../../../src/lib/siteExperience/types';
 
 /**
  * Per-section resolution metadata for the CMS preview. Counts and ids only,
@@ -275,3 +276,146 @@ export function editionOrder(sort: EditionSort = DEFAULT_EDITION_SORT): Prisma.E
  */
 export const editionPickWhere = (ids: readonly string[], today: string): Prisma.EventEditionWhereInput =>
   ({ AND: [{ id: { in: [...new Set(ids)] } }, { event: visibleEventWhere() }, editionTimingWhere('upcoming', today)] });
+
+// ── SS-DEV-04D: the championship event timeline ───────────────────────────
+//
+// The timeline is the same selection algorithm over the same editions; what
+// differs is the window. A feed asks "the next N"; a calendar asks "this
+// month's", so the month on screen IS the date window and the selection
+// carries no relative one. Everything below is pure string arithmetic on
+// `YYYY-MM` and `YYYY-MM-DD`, which compare in calendar order, so December to
+// January needs no special case and no timezone of its own: the only "now" is
+// the UTC day the resolver already uses everywhere else.
+
+/** `YYYY-MM`, exactly as a month parameter is spelled. */
+export const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+/** How far the month track reaches either side of the selected month. */
+export const TIMELINE_MONTHS_BACK = 2;
+export const TIMELINE_MONTHS_AHEAD = 9;
+/** The track's length, so a caller never recomputes it. */
+export const TIMELINE_TRACK_MONTHS = TIMELINE_MONTHS_BACK + 1 + TIMELINE_MONTHS_AHEAD;
+
+/** The month a `YYYY-MM-DD` day belongs to. */
+export const monthOf = (day: string): string => day.slice(0, 7);
+
+/** `YYYY-MM`, `by` months from `month`. Negative goes back; years roll over. */
+export function shiftMonth(month: string, by: number): string {
+  const m = MONTH_RE.exec(month);
+  if (!m) return month;
+  // Zero-based month arithmetic, so a carry across December is ordinary division.
+  const total = Number(m[1]) * 12 + (Number(m[2]) - 1) + by;
+  const year = Math.floor(total / 12);
+  const index = total - year * 12;
+  return `${String(year).padStart(4, '0')}-${String(index + 1).padStart(2, '0')}`;
+}
+
+/** The half-open day range a month covers: `[from, before)`. */
+export const monthRange = (month: string) => ({ from: `${month}-01`, before: `${shiftMonth(month, 1)}-01` });
+
+/** A validated month, or null. Used by the route and the resolver alike. */
+export const parseMonth = (v: unknown): string | null => (typeof v === 'string' && MONTH_RE.test(v) ? v : null);
+
+/**
+ * COR-04D-02: how far a month parameter may reach either side of today.
+ *
+ * `YYYY-MM` alone admits ten thousand years, so a crafted URL could mint a
+ * hundred thousand distinct cache keys per timeline. A calendar of
+ * championships has no business ten years out, so the accepted range is
+ * bounded here, at the edge, and a month outside it is ignored exactly as a
+ * malformed one is — the timeline falls back to the current month.
+ */
+export const TIMELINE_RANGE_YEARS = 10;
+export const timelineMonthRange = (today: string) => ({
+  first: shiftMonth(monthOf(today), -TIMELINE_RANGE_YEARS * 12),
+  last: shiftMonth(monthOf(today), TIMELINE_RANGE_YEARS * 12),
+});
+/** The total number of months a timeline will ever accept: 241 by default. */
+export const TIMELINE_RANGE_MONTHS = TIMELINE_RANGE_YEARS * 24 + 1;
+
+/** A month that is well formed AND inside the accepted range, or null. */
+export function parseMonthInRange(v: unknown, today: string): string | null {
+  const month = parseMonth(v);
+  if (!month) return null;
+  const { first, last } = timelineMonthRange(today);
+  return month >= first && month <= last ? month : null;
+}
+
+/**
+ * Which timing buckets a timeline accepts. Absent means all of them, which is
+ * the whole table, so the gate is omitted rather than written as a union of
+ * three mutually exhaustive predicates.
+ */
+function timelineTimingWhere(timing: readonly EditionTimingChoice[] | undefined, today: string): Prisma.EventEditionWhereInput[] {
+  if (!timing?.length || timing.length === EDITION_TIMINGS.length) return [];
+  return [{ OR: timing.map((t) => editionTimingWhere(t, today)) }];
+}
+
+/**
+ * Everything that makes an edition eligible for a timeline, except the month:
+ * a visible event, the configured timing buckets, the sport and event filters
+ * and the explicit exclusions. Shared by the month query, the track-count
+ * query and the manual-pick query, so no two of them can disagree.
+ */
+export function timelineEligibleWhere(selection: TimelineSelection | undefined, today: string): Prisma.EventEditionWhereInput[] {
+  const and: Prisma.EventEditionWhereInput[] = [{ event: visibleEventWhere() }, ...timelineTimingWhere(selection?.timing, today)];
+  if (selection?.sports?.length) and.push({ sportSlug: { in: selection.sports } });
+  if (selection?.events?.length) and.push({ eventSlug: { in: selection.events } });
+  if (selection?.exclude?.length) and.push({ id: { notIn: selection.exclude } });
+  return and;
+}
+
+/**
+ * The candidate query for one month of a timeline.
+ *
+ * An edition is placed by its START month, for this release, so a fixture that
+ * runs from 29 January to 3 February appears once, under January. An edition
+ * with no start date cannot be placed on a calendar at all and is therefore
+ * excluded — the timeline never invents a date for it.
+ */
+export const timelineMonthWhere = (selection: TimelineSelection | undefined, month: string, today: string): Prisma.EventEditionWhereInput => {
+  const { from, before } = monthRange(month);
+  return { AND: [...timelineEligibleWhere(selection, today), { startDate: { not: null, gte: from, lt: before } }] };
+};
+
+/**
+ * The whole visible track, for the month indicators. Half-open at both ends.
+ *
+ * COR-04D-01: the indicators answer "is there anything in this month", so they
+ * must use the SAME gate as the month query — eligibility, timing, filters and
+ * exclusions — AND the selection mode, because in `manual` mode only a chosen
+ * edition can ever appear, so an unchosen one must not light a month up. In
+ * `auto` and `mixed` the automatic query fills the month, so the whole eligible
+ * inventory is the right answer.
+ */
+export const timelineTrackWhere = (selection: TimelineSelection | undefined, firstMonth: string, today: string): Prisma.EventEditionWhereInput => {
+  const from = `${firstMonth}-01`;
+  const before = `${shiftMonth(firstMonth, TIMELINE_TRACK_MONTHS)}-01`;
+  const and = [...timelineEligibleWhere(selection, today), { startDate: { not: null, gte: from, lt: before } } as Prisma.EventEditionWhereInput];
+  if (selection?.mode === 'manual') and.push({ id: { in: [...new Set(selection.editionIds ?? [])] } });
+  return { AND: and };
+};
+
+/**
+ * The identity of one track query: its filters, its mode and, in manual mode,
+ * the chosen ids — everything `timelineTrackWhere` reads, and nothing else.
+ */
+export const timelineTrackKey = (selection: TimelineSelection | undefined): string => JSON.stringify([
+  selection?.mode ?? 'auto',
+  selection?.mode === 'manual' ? [...new Set(selection.editionIds ?? [])].sort() : [],
+]);
+
+/**
+ * A chosen edition must pass exactly the same eligibility as an automatic
+ * candidate, and must also start inside the month on screen: a manual pick
+ * decides WHICH editions may appear, never WHERE on the calendar they sit.
+ */
+export const timelinePickWhere = (ids: readonly string[], selection: TimelineSelection | undefined, month: string, today: string): Prisma.EventEditionWhereInput =>
+  ({ AND: [{ id: { in: [...new Set(ids)] } }, timelineMonthWhere(selection, month, today)] });
+
+/**
+ * Chronological order, always. Ties on the start date fall to the end date,
+ * then the year, then the id, so two editions beginning on the same day have
+ * one stable order across every request and every cache entry.
+ */
+export const timelineOrder = (): Prisma.EventEditionOrderByWithRelationInput[] =>
+  [{ startDate: { sort: 'asc', nulls: 'last' } }, { endDate: { sort: 'asc', nulls: 'last' } }, { year: 'asc' }, { id: 'asc' }];

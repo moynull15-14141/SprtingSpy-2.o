@@ -20,6 +20,7 @@ import { ArticleCard } from '../editorial/ArticleCard';
 import { EventCard } from '../editorial/EventCard';
 import { SportTile } from '../editorial/SportTile';
 import { UpcomingEditionCard } from '../editorial/UpcomingEditionCard';
+import { EditionTimeline } from './EditionTimeline';
 import { GlobalBlock } from './GlobalBlock';
 import { SiteLink } from './SiteLink';
 import { IntroBanner } from './IntroBanner';
@@ -55,7 +56,13 @@ function variantOf(cards: SectionCards | undefined, fallback: 'lead' | 'standard
   return !v || v === 'auto' ? fallback : v;
 }
 
-export function HomepageSection({ section, firstHeading = false, atTop = false }: { section: ResolvedSection; firstHeading?: boolean; atTop?: boolean }) {
+export function HomepageSection({ section, firstHeading = false, atTop = false, linkMonths = true }: {
+  section: ResolvedSection;
+  firstHeading?: boolean;
+  atTop?: boolean;
+  /** SS-DEV-04D: false in the CMS preview, where month navigation is inert. */
+  linkMonths?: boolean;
+}) {
   // SS-DEV-02E: an article section reaches the renderer with no articles only
   // when its empty state is set to show a message; otherwise the resolver drops
   // it. Without this the lead-grid layouts would render an undefined article.
@@ -223,6 +230,12 @@ export function HomepageSection({ section, firstHeading = false, atTop = false }
         </SectionShell>
       );
     }
+
+    // SS-DEV-04D: the timeline owns enough furniture of its own — a month
+    // track, a caption and its own empty-month behaviour — to be its own
+    // component rather than a seventh arm of this switch.
+    case 'editionTimeline':
+      return <EditionTimeline section={section} linkMonths={linkMonths} />;
 
     case 'upcomingEditions': {
       const s = section.section;

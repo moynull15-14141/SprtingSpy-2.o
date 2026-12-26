@@ -9,10 +9,13 @@ import type { CtaLink, HomeSection, SectionHeaderConfig } from './types';
 export const DEFAULT_VIEW_ALL: Partial<Record<HomeSection['type'], CtaLink>> = {
   featuredEvents: { label: 'All Permanent Events', href: '/events/' },
   sportsGrid: { label: 'Full Sports Directory', href: '/sports/' },
+  // SS-DEV-04D: the timeline's archive call to action, the same /events/ index.
+  editionTimeline: { label: 'All Permanent Events', href: '/events/' },
 };
 /** The strapline the upcoming editions panel has always shown beside its heading. */
 export const DEFAULT_DESCRIPTION: Partial<Record<HomeSection['type'], string>> = {
   upcomingEditions: 'Official tournament dates & session matrices',
+  editionTimeline: 'Official tournament dates & session matrices',
 };
 /** The article lead-grid sidebar heading and its archive button label. */
 export const DEFAULT_SIDEBAR_HEADING = 'Quick Editorial Reference';

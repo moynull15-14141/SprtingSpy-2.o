@@ -14,7 +14,7 @@
 import {
   ARTICLE_CARD_FIELDS, ARTICLES_HEADER_FIELDS, BLOCK_MOBILE_FIELDS, EDITION_CARD_FIELDS, EVENT_CARD_FIELDS,
   EVENT_HEADER_FIELDS, FEATURED_HEADER_FIELDS, GRID_FIELDS, INTRO_CONTAINER_FIELDS, INTRO_MOBILE_FIELDS,
-  MOBILE_FIELDS, NO_CARD_TYPES, NO_CONTAINER_TYPES, NO_GRID_TYPES, NO_HEADER_TYPES, SPORT_TILE_FIELDS,
+  MOBILE_FIELDS, NO_CARD_TYPES, NO_CONTAINER_TYPES, NO_GRID_TYPES, NO_HEADER_TYPES, SPORT_TILE_FIELDS, TIMELINE_CARD_FIELDS,
   type HomeSectionType, type SectionCards, type SectionContainer, type SectionGrid, type SectionHeaderConfig, type SectionMobile,
 } from './types';
 
@@ -36,6 +36,8 @@ export function cardFieldsFor(type: HomeSectionType): readonly (keyof SectionCar
   if (type === 'featured' || type === 'articles') return ARTICLE_CARD_FIELDS;
   if (type === 'featuredEvents') return EVENT_CARD_FIELDS;
   if (type === 'sportsGrid') return SPORT_TILE_FIELDS;
+  // SS-DEV-04D: the timeline card is the one edition card that carries imagery.
+  if (type === 'editionTimeline') return TIMELINE_CARD_FIELDS;
   return EDITION_CARD_FIELDS;
 }
 

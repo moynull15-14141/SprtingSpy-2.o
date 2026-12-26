@@ -155,7 +155,10 @@ function PreviewBody({ document, content, media, missing }: {
                 This image was chosen since the last refresh, so the preview is showing the section without it.
               </p>
             )}
-            <HomepageSection section={resolved} firstHeading={c.id === firstIntro} atTop={i === 0} />
+            {/* SS-DEV-04D: month navigation is inert in the preview, so a click
+                can neither leave the console nor discard unsaved work. The
+                month shown is the one the resolve returned. */}
+            <HomepageSection section={resolved} firstHeading={c.id === firstIntro} atTop={i === 0} linkMonths={false} />
           </div>
         );
       })}

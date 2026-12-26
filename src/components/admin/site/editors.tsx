@@ -30,7 +30,8 @@ const addBtn = 'inline-flex items-center gap-1.5 rounded-lg border border-dashed
 // ── Homepage ──
 const SECTION_LABEL: Record<HomeSection['type'], string> = {
   intro: 'Intro banner', featured: 'Hero / top stories', articles: 'Article list', featuredEvents: 'Featured events',
-  sportsGrid: 'Explore by sport', upcomingEditions: 'Upcoming editions', block: 'Global block', adSlot: 'Ad placement',
+  sportsGrid: 'Explore by sport', upcomingEditions: 'Upcoming editions', editionTimeline: 'Championship timeline',
+  block: 'Global block', adSlot: 'Ad placement',
 };
 const autoLabel = (a: AutoSource) => (a.kind === 'latest' ? 'Latest articles' : `${a.kind === 'type' ? 'Category' : a.kind === 'sport' ? (a.value.includes('/') ? 'Group' : 'Sport') : 'Event'}: ${a.value}`);
 
@@ -44,6 +45,9 @@ function newSection(type: HomeSection['type']): HomeSection {
     case 'featuredEvents': return { id, type, enabled: true, eyebrow: '', title: 'Featured events', count: 4 };
     case 'sportsGrid': return { id, type, enabled: true, eyebrow: '', title: 'Explore by sport' };
     case 'upcomingEditions': return { id, type, enabled: true, eyebrow: '', title: 'Upcoming editions', count: 3 };
+    // SS-DEV-04D: a new timeline starts on the current month, automatic, with
+    // no timing filter — every eligible edition of the month on screen.
+    case 'editionTimeline': return { id, type, enabled: true, eyebrow: '', title: 'Championship calendar', count: 6 };
     case 'block': return { id, type, enabled: true, blockId: '' };
     case 'adSlot': return { id, type, enabled: true, slot: 'HOMEPAGE_MIDDLE' };
   }
@@ -93,6 +97,16 @@ function SectionFields({ s, set, blocks, document, unsaved }: { s: HomeSection; 
         <Count label="Items" value={s.count} min={1} max={12} onChange={(count) => set({ ...s, count } as HomeSection)} />
       </div>
     );
+    case 'editionTimeline': return (
+      <div className="grid grid-cols-1 gap-3">
+        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+          <Text label="Eyebrow" value={s.eyebrow} max={80} onChange={(eyebrow) => set({ ...s, eyebrow })} />
+          <Text label="Title" value={s.title} max={120} onChange={(title) => set({ ...s, title })} />
+          <Count label="Editions per month" value={s.count} min={1} max={12} onChange={(count) => set({ ...s, count } as HomeSection)} />
+        </div>
+        <p className="text-[11px] text-stone-500 dark:text-stone-400">The timeline shows one month at a time, starting on the current month, and places each edition under the month it STARTS in. Visitors move between months with the month track; the archive link beside the heading is set under &ldquo;Header&rdquo; and points at /events/ unless you change it.</p>
+      </div>
+    );
     case 'sportsGrid': return (
       <div className="grid gap-3 sm:grid-cols-2"><Text label="Eyebrow" value={s.eyebrow} max={80} onChange={(eyebrow) => set({ ...s, eyebrow })} /><Text label="Title" value={s.title} max={120} onChange={(title) => set({ ...s, title })} /></div>
     );
@@ -119,6 +133,11 @@ function sectionSummary(s: HomeSection): string {
   }
   if (s.type === 'adSlot') return s.slot;
   if (s.type === 'block') return s.blockId || 'no block chosen';
+  if (s.type === 'editionTimeline') {
+    const sel = s.selection;
+    const timing = sel?.timing?.length ? ` · ${sel.timing.join('/')}` : '';
+    return `${sel?.mode ?? 'auto'} · ${s.count}/month${sel?.editionIds?.length ? ` · ${sel.editionIds.length} chosen` : ''}${timing}`;
+  }
   return 'title' in s ? s.title : '';
 }
 
