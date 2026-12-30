@@ -77,13 +77,13 @@ export function SectionHeader({ id, eyebrow, title, link, config, variant = 'sta
   if (variant === 'label') {
     // A featured section's label, unchanged when nothing else is configured.
     if (!active && !description && !link) {
-      return eyebrow ? <p className={`${eyebrowClass} mb-3`}>{eyebrow}</p> : null;
+      return eyebrow ? <p className={cx(`${eyebrowClass} mb-3`, styles.eyebrow)}>{eyebrow}</p> : null;
     }
     return (
       <div className={cx('flex items-end justify-between mb-3', styles.header)} {...attrs}>
         <div className={group}>
           {showEyebrow && <p className={cx(eyebrowClass, styles.eyebrow)}>{eyebrow}</p>}
-          {description && <p className={descriptionClass}>{description}</p>}
+          {description && <p className={cx(descriptionClass, styles.description)}>{description}</p>}
         </div>
         {linkEl}
       </div>
@@ -98,7 +98,7 @@ export function SectionHeader({ id, eyebrow, title, link, config, variant = 'sta
           {eyebrowEl}
           <h2 id={`${id}-heading`} className={cx(panelTitleClass, styles.title)}>{title}</h2>
         </div>
-        {description && <span className={panelDescriptionClass}>{description}</span>}
+        {description && <span className={cx(panelDescriptionClass, styles.description)}>{description}</span>}
         {linkEl}
       </div>
     );
@@ -109,7 +109,7 @@ export function SectionHeader({ id, eyebrow, title, link, config, variant = 'sta
       <div className={group}>
         {eyebrowEl}
         <h2 id={`${id}-heading`} className={cx(titleClass, styles.title)}>{title}</h2>
-        {description && <p className={descriptionClass}>{description}</p>}
+        {description && <p className={cx(descriptionClass, styles.description)}>{description}</p>}
       </div>
       {linkEl}
     </div>

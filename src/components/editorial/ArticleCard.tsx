@@ -18,6 +18,7 @@ import { MetadataRow } from '../ui/MetadataRow';
 import { CardImage } from './CardImage';
 import { ResponsiveImage } from './ResponsiveImage';
 import type { SectionCards } from '../../lib/siteExperience/types';
+import { cardAppearance } from './cardAppearance';
 import styles from './ArticleCard.module.css';
 
 interface ArticleCardProps {
@@ -56,6 +57,14 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
   const ed = (key: 'editorial' | 'frame' | 'body' | 'column' | 'kicker' | 'headline' | 'excerpt' | 'meta' | 'muted') =>
     (editorial ? ` ${styles[key]}` : '');
   const edAttrs = editorial ? { 'data-presentation': 'editorial', 'data-variant': variant } : {};
+  /*
+   * SS-DEV-04X-P01: the shared card appearance, identical to every other card
+   * family. `cardAppearance` returns an empty appearance when the section
+   * configures none of its fields, so a card keeps the exact class list,
+   * attributes and (absent) style it had before this batch.
+   */
+  const ap = cardAppearance(cards);
+  const apAttrs = { ...edAttrs, ...ap.attrs };
   const showImage = on('showImage');
   const showExcerpt = on('showExcerpt');
   const showSport = on('showSport');
@@ -73,8 +82,9 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
   if (variant === 'compact') {
     return (
       <article
-        className={`group relative py-3 border-b border-stone-200 dark:border-stone-800/80 cursor-pointer hover:bg-stone-50/50 dark:hover:bg-stone-900/40 transition-colors ${className}${ed('editorial')}`}
-        {...edAttrs}
+        className={`group relative py-3 border-b border-stone-200 dark:border-stone-800/80 cursor-pointer hover:bg-stone-50/50 dark:hover:bg-stone-900/40 transition-colors ${className}${ed('editorial')} ${ap.className}`.trim()}
+        {...apAttrs}
+        style={ap.style}
       >
         <div className={`flex items-center gap-2 text-xs text-amber-700 dark:text-amber-500 font-semibold mb-1${ed('kicker')}`}>
           {showSport && <span>{article.sportName}</span>}
@@ -106,8 +116,9 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
       : 'group relative grid grid-cols-1 gap-6 p-6';
     return (
       <article
-        className={`${leadGrid} rounded-2xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/90 shadow-sm hover:shadow-md transition-all cursor-pointer ${className}${ed('editorial')}`}
-        {...edAttrs}
+        className={`${leadGrid} rounded-2xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/90 shadow-sm hover:shadow-md transition-all cursor-pointer ${className}${ed('editorial')} ${ap.className}`.trim()}
+        {...apAttrs}
+        style={ap.style}
         {...(editorial && !showImage ? { 'data-no-image': '' } : {})}
       >
         {showImage && <div className={`lg:col-span-7 overflow-hidden rounded-xl bg-stone-100 dark:bg-stone-900 ${aspectFor('aspect-video')} relative${ed('frame')}`}>
@@ -168,8 +179,9 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
   // Standard Card
   return (
     <article
-      className={`group relative flex flex-col rounded-xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/80 overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer ${className}${ed('editorial')}`}
-      {...edAttrs}
+      className={`group relative flex flex-col rounded-xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/80 overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer ${className}${ed('editorial')} ${ap.className}`.trim()}
+      {...apAttrs}
+      style={ap.style}
     >
       {showImage && <div className={`${aspectFor('aspect-[4/3]')} bg-stone-100 dark:bg-stone-900 overflow-hidden relative${ed('frame')}`}>
         {article.image ? (

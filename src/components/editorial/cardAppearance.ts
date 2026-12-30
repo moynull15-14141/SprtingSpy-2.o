@@ -1,0 +1,103 @@
+/**
+ * SS-DEV-04X-P01 — the shared card appearance contract.
+ *
+ * One helper, used by every card family (article, event, sport tile, edition
+ * and timeline edition), so a card's surface, geometry, typography and
+ * metadata layout are described in exactly one place and behave identically
+ * wherever they are configured. This is an extension of the existing
+ * `SectionCards` contract, not a second design system: the fields come from
+ * the same validated schema, the applicability layer still decides which type
+ * may carry which, and preset narrowing still applies before anything is
+ * written.
+ *
+ * Two rules this file exists to enforce:
+ *
+ *   1. A card that paints its own surface must also re-point the foreground
+ *      tokens for its subtree, so its text resolves against the surface it is
+ *      actually on. That is what SS-DEV-04X.02 recorded as the nested-card
+ *      failure (G02): patching descendants' `color` can never express this,
+ *      because a card's children cannot know what their parent painted.
+ *   2. A colour reaches the page only as the value of a custom property, and
+ *      only after the validator has proved it is `#` + six hex digits.
+ */
+
+import type React from 'react';
+import type { SectionCards } from '../../lib/siteExperience/types';
+import styles from './CardAppearance.module.css';
+
+export interface CardAppearance {
+  /** Appended to the card's existing class list; empty when nothing is configured. */
+  className: string;
+  /** data-* attributes matched by CardAppearance.module.css. */
+  attrs: Record<string, string | undefined>;
+  /** Custom properties for the validated colours. Undefined when none are set. */
+  style?: React.CSSProperties;
+}
+
+const EMPTY: CardAppearance = { className: '', attrs: {}, style: undefined };
+
+/** Which keys make a card paint or re-point anything at all. */
+const APPEARANCE_KEYS = [
+  'surface', 'surfaceColor', 'textColor', 'padding', 'border', 'borderColor',
+  'radius', 'shadow', 'gap', 'titleSize', 'titleWeight', 'bodySize', 'lineHeight',
+  'metaLayout', 'metaAlign', 'showMetaLabels',
+] as const;
+
+/**
+ * Builds the appearance for one card from its owning section's `cards` block.
+ *
+ * Returns `EMPTY` when nothing is configured, so a card with no appearance
+ * configuration emits byte-identical markup: no extra class, no attribute and
+ * no inline style. Every existing document therefore renders exactly as it did
+ * before this batch.
+ */
+export function cardAppearance(cards?: SectionCards): CardAppearance {
+  if (!cards) return EMPTY;
+  const configured = APPEARANCE_KEYS.some((k) => cards[k] !== undefined);
+  if (!configured) return EMPTY;
+
+  const vars: Record<string, string> = {};
+  if (cards.surfaceColor) vars['--ss-card-surface'] = cards.surfaceColor;
+  if (cards.textColor) vars['--ss-card-ink'] = cards.textColor;
+  if (cards.borderColor) vars['--ss-card-border'] = cards.borderColor;
+
+  return {
+    className: styles.card,
+    attrs: {
+      'data-card-surface': cards.surfaceColor ? 'custom' : cards.surface,
+      'data-card-ink': cards.textColor ? 'custom' : undefined,
+      'data-card-padding': cards.padding,
+      'data-card-border': cards.borderColor ? 'custom' : cards.border,
+      'data-card-radius': cards.radius,
+      'data-card-shadow': cards.shadow,
+      'data-card-gap': cards.gap,
+      'data-title-size': cards.titleSize,
+      'data-title-weight': cards.titleWeight,
+      'data-body-size': cards.bodySize,
+      'data-line-height': cards.lineHeight,
+      'data-meta-layout': cards.metaLayout,
+      'data-meta-align': cards.metaAlign,
+    },
+    style: Object.keys(vars).length ? (vars as React.CSSProperties) : undefined,
+  };
+}
+
+/**
+ * The metadata layout a card should use when its section has not chosen one.
+ * `auto` is the responsive default fixed in this batch: inline while the card
+ * is wide enough for a label and a value side by side, stacked once it is not.
+ */
+export const metaLayoutOf = (cards?: SectionCards): string => cards?.metaLayout ?? 'auto';
+
+/** Whether metadata labels are shown. Absent means shown, as they always were. */
+export const showMetaLabelsOf = (cards?: SectionCards): boolean => cards?.showMetaLabels !== false;
+
+/** The shared class names a card's interior uses, so every family names them identically. */
+export const cardParts = {
+  title: styles.title,
+  body: styles.body,
+  meta: styles.meta,
+  metaRow: styles.metaRow,
+  metaLabel: styles.metaLabel,
+  metaValue: styles.metaValue,
+};

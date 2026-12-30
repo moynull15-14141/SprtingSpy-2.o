@@ -198,7 +198,11 @@ export const CONTAINER_SHADOWS = ['none', 'sm', 'md'] as const;
  * a Media Library image. The image controls reuse IntroAppearance's names,
  * ranges and meanings exactly, without touching its configuration contract. */
 export const BACKGROUND_KINDS = ['surface', 'subtle', 'inverse', 'accent', 'image'] as const;
-export const BACKGROUND_GRADIENTS = ['none', 'warm', 'cool', 'fade'] as const;
+export const BACKGROUND_GRADIENTS = ['none', 'warm', 'cool', 'fade', 'custom'] as const;
+/** SS-DEV-04X-P01: the only directions a custom gradient may take. */
+export const GRADIENT_DIRECTIONS = ['to-bottom', 'to-top', 'to-right', 'to-left', 'diagonal'] as const;
+/** SS-DEV-04X-P01: named surface roles added to the original five. */
+export const BORDER_WIDTHS = [1, 2, 3, 4] as const;
 export interface SectionBackground {
   kind: (typeof BACKGROUND_KINDS)[number];
   /** A safe, enumerated gradient wash over the surface or image. */
@@ -210,6 +214,19 @@ export interface SectionBackground {
   overlay?: number;
   /** Image zoom, 100–160, as IntroAppearance.zoom. */
   zoom?: number;
+
+  /* ── SS-DEV-04X-P01: validated custom surface and gradient ──────────────── */
+  /** A validated #rrggbb surface colour. Overrides `kind`'s token when set. */
+  surfaceColor?: string;
+  /** Surface opacity, 10–100. Applied to the painted surface, never to content. */
+  opacity?: number;
+  /** Custom gradient stops. Both are required when `gradient` is 'custom'. */
+  gradientFrom?: string;
+  gradientTo?: string;
+  /** Direction of a custom gradient. Absent means 'to-bottom'. */
+  gradientDirection?: (typeof GRADIENT_DIRECTIONS)[number];
+  /** Gradient opacity, 10–100. Absent means 100. */
+  gradientOpacity?: number;
 }
 
 export interface SectionContainer {
@@ -225,6 +242,14 @@ export interface SectionContainer {
   border?: (typeof CONTAINER_BORDERS)[number];
   radius?: (typeof CONTAINER_RADII)[number];
   shadow?: (typeof CONTAINER_SHADOWS)[number];
+
+  /* ── SS-DEV-04X-P01: border detail and text measure. All optional. ──────── */
+  /** A validated #rrggbb border colour. Requires `border` other than 'none'. */
+  borderColor?: string;
+  /** Border width in px, 1–4. Requires `border` other than 'none'. */
+  borderWidth?: (typeof BORDER_WIDTHS)[number];
+  /** Maximum text column inside the section. */
+  measure?: (typeof TEXT_MEASURES)[number];
 }
 /** Container fields an intro banner accepts: IntroAppearance owns the rest. */
 export const INTRO_CONTAINER_FIELDS = ['spaceAbove', 'spaceBelow'] as const;
@@ -239,6 +264,25 @@ export const NO_CONTAINER_TYPES = ['adSlot'] as const;
  * Which card shape a section uses and which pieces of metadata it shows. The
  * fields a type accepts are exactly the ones its card can honour, so the CMS
  * never shows a control that does nothing. Absent means "as today". */
+/* ── SS-DEV-04X-P01: shared typography scale ───────────────────────────────
+ * Named steps only. The directive forbids arbitrary styling, and a free pixel
+ * value is exactly how a page stops being one publication. Each step maps to a
+ * declared rule in a CSS module; configuration never carries a length. */
+export const TEXT_SIZES = ['xs', 'sm', 'md', 'lg', 'xl'] as const;
+export const TEXT_WEIGHTS = ['normal', 'medium', 'semibold', 'bold'] as const;
+export const LINE_HEIGHTS = ['tight', 'snug', 'normal', 'relaxed'] as const;
+export const TEXT_MEASURES = ['narrow', 'normal', 'wide', 'full'] as const;
+export const TEXT_FAMILIES = ['serif', 'sans', 'display'] as const;
+/**
+ * A validated hexadecimal colour: exactly `#` plus six hex digits, nothing
+ * else. Stored values are emitted ONLY as the value of a CSS custom property,
+ * never interpolated into a class name, a selector or a style string, so the
+ * widest a malformed value could reach is one declaration that the browser
+ * then discards. Shorthand, named colours, `var()`, `url()` and functional
+ * notations are all rejected.
+ */
+export const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
 export const CARD_VARIANTS = ['auto', 'lead', 'standard', 'compact'] as const;
 export const CARD_ASPECTS = ['auto', 'square', '4-3', '16-9'] as const;
 /**
@@ -287,15 +331,57 @@ export interface SectionCards {
   /** Edition cards. */
   showPurse?: boolean;
   showDates?: boolean;
+
+  /* ── SS-DEV-04X-P01: shared card appearance. All optional; absent = today. ── */
+  /** The card's own surface. Absent means the card keeps the surface it paints today. */
+  surface?: (typeof CARD_SURFACES)[number];
+  /** A validated #rrggbb card background. Overrides `surface` when both are set. */
+  surfaceColor?: string;
+  /** A validated #rrggbb card foreground. Soft and muted roles are derived from it. */
+  textColor?: string;
+  padding?: (typeof CARD_PADDINGS)[number];
+  border?: (typeof CARD_BORDERS)[number];
+  /** A validated #rrggbb border colour. Requires `border` other than 'none'. */
+  borderColor?: string;
+  radius?: (typeof CARD_RADII)[number];
+  shadow?: (typeof CARD_SHADOWS)[number];
+  /** Internal content spacing. */
+  gap?: (typeof CARD_GAPS)[number];
+  titleSize?: (typeof TEXT_SIZES)[number];
+  titleWeight?: (typeof TEXT_WEIGHTS)[number];
+  bodySize?: (typeof TEXT_SIZES)[number];
+  lineHeight?: (typeof LINE_HEIGHTS)[number];
+  /** Metadata rows. Absent means `auto`: inline while wide, stacked when narrow. */
+  metaLayout?: (typeof META_LAYOUTS)[number];
+  metaAlign?: (typeof META_ALIGNMENTS)[number];
+  showMetaLabels?: boolean;
 }
-export const ARTICLE_CARD_FIELDS = ['presentation', 'variant', 'aspect', 'showImage', 'showExcerpt', 'showAuthor', 'showDate', 'showReadingTime', 'showSport', 'showType'] as const;
+/* ── SS-DEV-04X-P01: shared card appearance ────────────────────────────────
+ * Card surface, geometry, typography and metadata layout. Every field is
+ * optional and every one defaults to "as before", so a document stored before
+ * this batch renders byte-identically. `cardFieldsFor()` gates which type may
+ * carry which, exactly as it already gated the visibility toggles. */
+export const CARD_SURFACES = ['raised', 'sunken', 'inverse', 'transparent'] as const;
+export const CARD_PADDINGS = ['compact', 'normal', 'spacious'] as const;
+export const CARD_BORDERS = ['none', 'hairline', 'standard'] as const;
+export const CARD_RADII = ['none', 'sm', 'md', 'lg'] as const;
+export const CARD_SHADOWS = ['none', 'sm', 'md'] as const;
+export const CARD_GAPS = ['tight', 'normal', 'loose'] as const;
+/** How a card's metadata rows lay out. `auto` is the responsive default. */
+export const META_LAYOUTS = ['auto', 'inline', 'wrapped', 'stacked'] as const;
+export const META_ALIGNMENTS = ['start', 'between', 'end'] as const;
+/** Shared appearance keys, so each card vocabulary can spread them. */
+export const CARD_APPEARANCE_FIELDS = ['surface', 'surfaceColor', 'textColor', 'padding', 'border', 'borderColor', 'radius', 'shadow', 'gap', 'titleSize', 'titleWeight', 'bodySize', 'lineHeight'] as const;
+export const CARD_META_FIELDS = ['metaLayout', 'metaAlign', 'showMetaLabels'] as const;
+
+export const ARTICLE_CARD_FIELDS = ['presentation', 'variant', 'aspect', 'showImage', 'showExcerpt', 'showAuthor', 'showDate', 'showReadingTime', 'showSport', 'showType', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
 /** SS-DEV-04E: `variant` chooses classic or overlay; `showImage` suppresses
  *  the photography inside the overlay without leaving the variant. */
-export const EVENT_CARD_FIELDS = ['variant', 'showImage', 'showDescription', 'showVenue'] as const;
-export const SPORT_TILE_FIELDS = ['showTagline', 'showEventCount', 'showArticleCount'] as const;
-export const EDITION_CARD_FIELDS = ['showVenue', 'showPurse', 'showDates'] as const;
+export const EVENT_CARD_FIELDS = ['variant', 'aspect', 'showImage', 'showDescription', 'showVenue', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
+export const SPORT_TILE_FIELDS = ['showTagline', 'showEventCount', 'showArticleCount', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
+export const EDITION_CARD_FIELDS = ['showVenue', 'showPurse', 'showDates', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
 /** SS-DEV-04D: a timeline card is an edition card that can also carry editorial photography. */
-export const TIMELINE_CARD_FIELDS = ['showImage', 'showVenue', 'showPurse', 'showDates'] as const;
+export const TIMELINE_CARD_FIELDS = ['showImage', 'aspect', 'showVenue', 'showPurse', 'showDates', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
 
 /* ── SS-DEV-03D: grid and responsive ───────────────────────────────────────
  * `columns` is the desktop intent; the existing Tailwind ladder keeps tablet
@@ -351,6 +437,14 @@ export const HEADER_FONTS = ['serif', 'sans', 'display'] as const;
 export const HEADER_ALIGNMENTS = ['inherit', 'left', 'center'] as const;
 export const HEADER_TEXT_ROLES = ['default', 'muted', 'strong'] as const;
 export const HEADER_ACCENT_ROLES = ['amber', 'neutral'] as const;
+/**
+ * SS-DEV-04X-P01: independent colour roles for the four header text elements.
+ * `auto` — the default, stored as field-absent — resolves from the surface the
+ * element actually sits on, which is what makes the default rendering readable
+ * without configuration. The named roles name a token; the `*Color` fields
+ * carry a validated hex for a brand colour the token set does not hold.
+ */
+export const TEXT_COLOR_ROLES = ['auto', 'default', 'muted', 'strong', 'accent', 'on-dark', 'on-light'] as const;
 export interface SectionHeaderConfig {
   layout?: (typeof HEADER_LAYOUTS)[number];
   size?: (typeof HEADER_SIZES)[number];
@@ -362,6 +456,23 @@ export interface SectionHeaderConfig {
   divider?: boolean;
   textRole?: (typeof HEADER_TEXT_ROLES)[number];
   accentRole?: (typeof HEADER_ACCENT_ROLES)[number];
+
+  /* ── SS-DEV-04X-P01: independent text roles and typography. All optional. ── */
+  /** Named colour roles, one per element. Absent = `auto` = resolve from the surface. */
+  headingColor?: (typeof TEXT_COLOR_ROLES)[number];
+  eyebrowColor?: (typeof TEXT_COLOR_ROLES)[number];
+  descriptionColor?: (typeof TEXT_COLOR_ROLES)[number];
+  linkColor?: (typeof TEXT_COLOR_ROLES)[number];
+  /** Validated #rrggbb overrides, applied only where the matching role is absent or `auto`. */
+  headingHex?: string;
+  eyebrowHex?: string;
+  descriptionHex?: string;
+  linkHex?: string;
+  /** Typography, as named steps. `size` and `font` above remain the heading's own. */
+  weight?: (typeof TEXT_WEIGHTS)[number];
+  lineHeight?: (typeof LINE_HEIGHTS)[number];
+  /** Maximum text column for the heading block. */
+  measure?: (typeof TEXT_MEASURES)[number];
   /**
    * The view-all link. Absent keeps whatever the section does today (a link
    * for featured events and the sports grid, nothing elsewhere); null hides
@@ -375,9 +486,11 @@ export interface SectionHeaderConfig {
   archiveCta?: CtaLink | null;
 }
 /** Header fields common to every section type that renders a header. */
-export const HEADER_FIELDS = ['layout', 'size', 'font', 'align', 'showEyebrow', 'description', 'divider', 'textRole', 'accentRole'] as const;
+export const HEADER_COLOR_FIELDS = ['headingColor', 'eyebrowColor', 'descriptionColor', 'linkColor', 'headingHex', 'eyebrowHex', 'descriptionHex', 'linkHex'] as const;
+export const HEADER_TYPE_FIELDS = ['weight', 'lineHeight', 'measure'] as const;
+export const HEADER_FIELDS = ['layout', 'size', 'font', 'align', 'showEyebrow', 'description', 'divider', 'textRole', 'accentRole', ...HEADER_COLOR_FIELDS, ...HEADER_TYPE_FIELDS] as const;
 /** A featured section shows a label, not a heading, so heading size and family do not apply. */
-export const FEATURED_HEADER_FIELDS = ['layout', 'align', 'showEyebrow', 'description', 'divider', 'textRole', 'accentRole', 'viewAll'] as const;
+export const FEATURED_HEADER_FIELDS = ['layout', 'align', 'showEyebrow', 'description', 'divider', 'textRole', 'accentRole', 'viewAll', ...HEADER_COLOR_FIELDS, ...HEADER_TYPE_FIELDS] as const;
 /** Article sections own their view-all through `moreLink`; the lead-grid layout adds two more. */
 export const ARTICLES_HEADER_FIELDS = [...HEADER_FIELDS, 'sidebarHeading', 'archiveCta'] as const;
 export const EVENT_HEADER_FIELDS = [...HEADER_FIELDS, 'viewAll'] as const;

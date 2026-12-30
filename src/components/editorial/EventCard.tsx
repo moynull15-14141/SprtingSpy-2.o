@@ -9,6 +9,7 @@ import Link from 'next/link';
 import type { EventSummary } from '../../../server/services/public/content';
 import { ResponsiveImage } from './ResponsiveImage';
 import styles from './EventCard.module.css';
+import { cardAppearance } from './cardAppearance';
 import { eventPath } from '../../lib/paths';
 import type { SectionCards } from '../../lib/siteExperience/types';
 import type { MediaAsset } from '../../lib/media';
@@ -29,6 +30,14 @@ export const EventCard: React.FC<EventCardProps> = ({ event, className = '', car
   const href = eventPath(event.sportSlug, event.slug);
   const showDescription = cards?.showDescription !== false;
   const showVenue = cards?.showVenue !== false;
+  /* SS-DEV-04X-P01: metadata layout. Absent means `auto`, the responsive
+     default fixed in this batch — inline while the card is wide enough, and
+     stacked once it is not. Labels are shown unless switched off. */
+  const metaLayout = cards?.metaLayout ?? 'auto';
+  const showMetaLabels = cards?.showMetaLabels !== false;
+  /* SS-DEV-04X-P01: shared surface, geometry and typography. Empty when the
+     section configures none of them, so existing markup is unchanged. */
+  const a = cardAppearance(cards);
 
   /*
    * SS-DEV-04E — the premium overlay presentation. Opt-in: reached only when
@@ -51,7 +60,9 @@ export const EventCard: React.FC<EventCardProps> = ({ event, className = '', car
         data-variant="overlay"
         data-content-type="event"
         data-content-id={event.id}
-        className={`${styles.card} ${className}`.trim()}
+        className={`${styles.card} ${className} ${a.className}`.trim()}
+        {...a.attrs}
+        style={a.style}
       >
         <div className={styles.frame}>
           {image
@@ -78,10 +89,12 @@ export const EventCard: React.FC<EventCardProps> = ({ event, className = '', car
   return (
     <div
       data-card="event"
-      className={`group rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between ${className}`}
+      className={`group rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between ${className} ${a.className}`.trim()}
+      {...a.attrs}
+      style={a.style}
     >
       <div>
-        <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 mb-2">
+        <div className={`flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 mb-2 ${styles.classicKicker}`}>
           <span className="font-semibold text-amber-700 dark:text-amber-500 uppercase tracking-wider">{event.sportName}</span>
           {event.currentEditionUrl && <span className="tabular-nums font-mono text-[11px] bg-stone-100 dark:bg-stone-800 px-2 py-0.5 rounded text-stone-700 dark:text-stone-300">{event.currentEditionYear} Edition</span>}
         </div>
@@ -92,23 +105,29 @@ export const EventCard: React.FC<EventCardProps> = ({ event, className = '', car
 
         {showDescription && event.description && <p className="mt-2 text-xs text-stone-600 dark:text-stone-400 line-clamp-2 leading-relaxed">{event.description}</p>}
 
-        <div className="mt-4 pt-3 border-t border-stone-100 dark:border-stone-800/80 space-y-1 text-xs text-stone-600 dark:text-stone-400">
-          {showVenue && event.defaultVenue && <div className="flex items-center justify-between">
-            <span className="text-stone-500 dark:text-stone-400">Permanent Venue:</span>
-            <span className="font-medium text-stone-800 dark:text-stone-200 truncate max-w-[200px]">{event.defaultVenue}</span>
+        {/* SS-DEV-04X-P01 (G05): the rows are described by EventCard.module.css,
+            which gives each value a shrink floor and lets a row stack when the
+            card is narrow. The Tailwind colour utilities are unchanged. */}
+        <div
+          className={`mt-4 pt-3 border-t border-stone-100 dark:border-stone-800/80 space-y-1 text-xs text-stone-600 dark:text-stone-400 ${styles.metaList}`}
+          data-meta-layout={metaLayout}
+        >
+          {showVenue && event.defaultVenue && <div className={styles.metaRow}>
+            {showMetaLabels && <span className={`text-stone-500 dark:text-stone-400 ${styles.metaLabel}`}>Permanent Venue:</span>}
+            <span className={`font-medium text-stone-800 dark:text-stone-200 ${styles.metaValue}`}>{event.defaultVenue}</span>
           </div>}
-          {event.defaultLocation && <div className="flex items-center justify-between">
-            <span className="text-stone-500 dark:text-stone-400">Location:</span>
-            <span className="font-medium text-stone-800 dark:text-stone-200">{event.defaultLocation}</span>
+          {event.defaultLocation && <div className={styles.metaRow}>
+            {showMetaLabels && <span className={`text-stone-500 dark:text-stone-400 ${styles.metaLabel}`}>Location:</span>}
+            <span className={`font-medium text-stone-800 dark:text-stone-200 ${styles.metaValue}`}>{event.defaultLocation}</span>
           </div>}
-          {event.frequency && <div className="flex items-center justify-between">
-            <span className="text-stone-500 dark:text-stone-400">Cadence:</span>
-            <span className="font-medium text-stone-800 dark:text-stone-200">{event.frequency}</span>
+          {event.frequency && <div className={styles.metaRow}>
+            {showMetaLabels && <span className={`text-stone-500 dark:text-stone-400 ${styles.metaLabel}`}>Cadence:</span>}
+            <span className={`font-medium text-stone-800 dark:text-stone-200 ${styles.metaValue}`}>{event.frequency}</span>
           </div>}
         </div>
       </div>
 
-      <div className="mt-5 pt-3 border-t border-stone-100 dark:border-stone-800/80 flex items-center justify-between gap-2">
+      <div className={`mt-5 pt-3 border-t border-stone-100 dark:border-stone-800/80 flex items-center justify-between gap-2 ${styles.classicFoot}`}>
         <Link
           href={href}
           data-content-type="event"

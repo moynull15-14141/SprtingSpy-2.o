@@ -13,7 +13,7 @@
  * cards never touches the Data Fetcher source, the header, or the container.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../../../context/AppContext';
 import {
   BACKGROUND_GRADIENTS, BACKGROUND_KINDS, CARD_ASPECTS, CARD_PRESENTATIONS, CARD_VARIANTS, EVENT_CARD_VARIANTS, CONTAINER_ALIGNMENTS,
@@ -21,12 +21,16 @@ import {
   NO_CARD_TYPES, NO_CONTAINER_TYPES, NO_GRID_TYPES,
   ARTICLE_CARD_FIELDS, EDITION_CARD_FIELDS, EVENT_CARD_FIELDS, SPORT_TILE_FIELDS,
   INTRO_MOBILE_FIELDS, BLOCK_MOBILE_FIELDS, MOBILE_FIELDS,
+  GRADIENT_DIRECTIONS, BORDER_WIDTHS, TEXT_MEASURES, TEXT_SIZES, TEXT_WEIGHTS, LINE_HEIGHTS,
+  CARD_SURFACES, CARD_PADDINGS, CARD_BORDERS, CARD_RADII, CARD_SHADOWS, CARD_GAPS,
+  META_LAYOUTS, META_ALIGNMENTS,
   type HomeSection, type SectionBackground, type SectionCards, type SectionContainer,
   type SectionGrid, type SectionMobile,
 } from '../../../lib/siteExperience/types';
 import { cardFieldsFor, mobileFieldsFor } from '../../../lib/siteExperience/applicability';
+import { SURFACE_COLORS, judgeContrast, readableInk } from '../../../lib/siteExperience/contrast';
 import { MediaPicker, thumbnailUrl } from '../media/MediaShared';
-import { Select, Toggle, labelClass } from './fields';
+import { Select, Toggle, inputClass, labelClass } from './fields';
 
 type Any = HomeSection & {
   container?: SectionContainer; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile;
@@ -47,17 +51,109 @@ function layoutOf(s: HomeSection): 'grid' | 'lead-grid' | 'list' | null {
 const opts = <T extends string>(values: readonly T[], labels: Record<T, string>, inherit: string): [string, string][] =>
   [['', inherit], ...values.map((v): [string, string] => [v, labels[v]])];
 
+/**
+ * SS-DEV-04X-P01 — a validated colour field.
+ *
+ * Two inputs over one stored value: a swatch for choosing and a text field for
+ * pasting a brand colour. Only `#` + six hex digits is committed; anything else
+ * is held in the field, flagged, and never written to the document, so the
+ * editor cannot save a value the validator would reject on the way out.
+ */
+function HexField({ label, value, onChange, help }: {
+  label: string; value?: string; onChange: (v: string | undefined) => void; help?: string;
+}) {
+  const [draft, setDraft] = useState(value ?? '');
+  useEffect(() => { setDraft(value ?? ''); }, [value]);
+  const trimmed = draft.trim();
+  const valid = /^#[0-9a-fA-F]{6}$/.test(trimmed);
+  const commit = (next: string) => {
+    setDraft(next);
+    if (!next.trim()) onChange(undefined);
+    else if (/^#[0-9a-fA-F]{6}$/.test(next.trim())) onChange(next.trim().toLowerCase());
+  };
+  return (
+    <div className="min-w-0">
+      <label className={labelClass}>
+        {label}
+        <span className="mt-1 flex items-center gap-2">
+          <input type="color" aria-label={`${label} swatch`} value={valid ? trimmed : '#ffffff'}
+            onChange={(e) => commit(e.target.value)}
+            className="h-9 w-10 shrink-0 cursor-pointer rounded border border-stone-300 bg-transparent p-0.5 dark:border-stone-700" />
+          <input type="text" inputMode="text" spellCheck={false} placeholder="Not set" value={draft}
+            onChange={(e) => commit(e.target.value)} className={`${inputClass} mt-0 font-mono`} />
+          {trimmed && (
+            <button type="button" onClick={() => { setDraft(''); onChange(undefined); }}
+              className="shrink-0 rounded-lg border border-stone-300 px-2 py-1.5 text-[11px] font-semibold dark:border-stone-700">Clear</button>
+          )}
+        </span>
+      </label>
+      {trimmed && !valid && (
+        <p role="alert" className="mt-1 text-[11px] text-rose-700 dark:text-rose-400">Use six hexadecimal digits, like #1c1917. Nothing is saved until it is valid.</p>
+      )}
+      {help && <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400">{help}</p>}
+    </div>
+  );
+}
+
+/** Live contrast feedback for one foreground/background pair. */
+function ContrastNote({ label, foreground, background, overImage }: {
+  label: string; foreground?: string | null; background?: string | null; overImage?: boolean;
+}) {
+  const r = judgeContrast(foreground, background, { overImage });
+  const tone = r.verdict === 'pass' ? 'text-emerald-700 dark:text-emerald-400'
+    : r.verdict === 'fail' ? 'text-rose-700 dark:text-rose-400'
+    : r.verdict === 'large-only' ? 'text-amber-700 dark:text-amber-400'
+    : 'text-stone-500 dark:text-stone-400';
+  const mark = r.verdict === 'pass' ? 'PASS' : r.verdict === 'fail' ? 'FAIL' : r.verdict === 'large-only' ? 'LARGE TEXT ONLY' : 'NOT MEASURABLE';
+  return (
+    <p className={`text-[11px] ${tone}`} data-contrast={r.verdict}>
+      <span className="font-bold">{label}: {mark}</span> — {r.reason}
+    </p>
+  );
+}
+
 const SPACE_LABELS = { none: 'None', tight: 'Tight', normal: 'Normal', loose: 'Loose' } as const;
 const KIND_OPTIONS = opts(BACKGROUND_KINDS, {
   surface: 'Panel surface', subtle: 'Subtle tint', inverse: 'Inverted (dark on light, light on dark)',
   accent: 'Accent', image: 'Background image',
 }, 'Default (page background)');
-const GRADIENT_OPTIONS = opts(BACKGROUND_GRADIENTS, { none: 'None', warm: 'Warm wash', cool: 'Cool wash', fade: 'Fade to the page' }, 'Default (none)');
+const GRADIENT_OPTIONS = opts(BACKGROUND_GRADIENTS, { none: 'None', warm: 'Warm wash', cool: 'Cool wash', fade: 'Fade to the page', custom: 'Custom gradient' }, 'Default (none)');
+const DIRECTION_OPTIONS = opts(GRADIENT_DIRECTIONS, {
+  'to-bottom': 'Top to bottom', 'to-top': 'Bottom to top', 'to-right': 'Left to right',
+  'to-left': 'Right to left', diagonal: 'Diagonal',
+}, 'Default (top to bottom)');
+const MEASURE_OPTIONS = opts(TEXT_MEASURES, { narrow: 'Narrow (42 characters)', normal: 'Normal (60)', wide: 'Wide (78)', full: 'Full width' }, 'Default (full width)');
+const BORDER_WIDTH_OPTIONS: [string, string][] = [['', 'Default (1px)'], ...BORDER_WIDTHS.map((n): [string, string] => [String(n), `${n}px`])];
+const CARD_SURFACE_OPTIONS = opts(CARD_SURFACES, {
+  raised: 'Raised panel', sunken: 'Sunken panel', inverse: 'Inverted (dark card)', transparent: 'Transparent',
+}, 'Default (as the card paints today)');
+const CARD_PADDING_OPTIONS = opts(CARD_PADDINGS, { compact: 'Compact', normal: 'Normal', spacious: 'Spacious' }, 'Default');
+const CARD_BORDER_OPTIONS = opts(CARD_BORDERS, { none: 'None', hairline: 'Hairline', standard: 'Standard' }, 'Default');
+const CARD_RADIUS_OPTIONS = opts(CARD_RADII, { none: 'Square', sm: 'Slight', md: 'Rounded', lg: 'Very rounded' }, 'Default');
+const CARD_SHADOW_OPTIONS = opts(CARD_SHADOWS, { none: 'None', sm: 'Soft', md: 'Raised' }, 'Default');
+const CARD_GAP_OPTIONS = opts(CARD_GAPS, { tight: 'Tight', normal: 'Normal', loose: 'Loose' }, 'Default');
+const TEXT_SIZE_OPTIONS = opts(TEXT_SIZES, { xs: 'Extra small', sm: 'Small', md: 'Medium', lg: 'Large', xl: 'Extra large' }, 'Default');
+const WEIGHT_OPTIONS = opts(TEXT_WEIGHTS, { normal: 'Regular', medium: 'Medium', semibold: 'Semibold', bold: 'Bold' }, 'Default');
+const LINE_HEIGHT_OPTIONS = opts(LINE_HEIGHTS, { tight: 'Tight', snug: 'Snug', normal: 'Normal', relaxed: 'Relaxed' }, 'Default');
+const META_LAYOUT_OPTIONS = opts(META_LAYOUTS, {
+  auto: 'Automatic — inline, stacking when the card is narrow',
+  inline: 'Always inline (one line, clipped if it must be)',
+  wrapped: 'Inline, wrapping onto more lines',
+  stacked: 'Always stacked (label above value)',
+}, 'Default (automatic)');
+const META_ALIGN_OPTIONS = opts(META_ALIGNMENTS, { start: 'Left', between: 'Label left, value right', end: 'Right' }, 'Default (label left, value right)');
 const PRESENTATION_OPTIONS = opts(CARD_PRESENTATIONS, { classic: 'Classic cards', editorial: 'Signature Editorial' }, 'Default (classic cards)');
 const VARIANT_OPTIONS = opts(CARD_VARIANTS, { auto: 'Chosen by the layout', lead: 'Lead', standard: 'Standard', compact: 'Compact' }, 'Default (chosen by the layout)');
 /** SS-DEV-04E: an event card's `variant` is a dress, not an article shape. */
 const EVENT_VARIANT_OPTIONS = opts(EVENT_CARD_VARIANTS, { classic: 'Classic information cards', overlay: 'Premium image overlay' }, 'Default (classic information cards)');
-const ASPECT_OPTIONS = opts(CARD_ASPECTS, { auto: 'Default for the card', square: 'Square (1:1)', '4-3': 'Landscape (4:3)', '16-9': 'Widescreen (16:9)' }, 'Default for the card');
+/*
+ * SS-DEV-04X-P01 (G24): the inherit entry and the stored `auto` value both read
+ * "Default for the card", so the dropdown showed one label twice while the two
+ * options wrote different documents — `''` removes the field, `'auto'` stores a
+ * value. The stored value keeps a distinct label; `'auto'` remains VALID in the
+ * validator, because documents may already carry it.
+ */
+const ASPECT_OPTIONS = opts(CARD_ASPECTS, { auto: 'Whatever the card chooses (stored)', square: 'Square (1:1)', '4-3': 'Landscape (4:3)', '16-9': 'Widescreen (16:9)' }, 'Default for the card');
 const GAP_OPTIONS = opts(GRID_GAPS, { tight: 'Tight (16px)', normal: 'Normal (24px)', loose: 'Loose (32px)' }, 'Default');
 const PADDING_OPTIONS = opts(CONTAINER_PADDINGS, { none: 'None', compact: 'Compact', normal: 'Normal', spacious: 'Spacious' }, 'Same as desktop');
 const SPACE_OPTIONS = opts(CONTAINER_SPACES, SPACE_LABELS, 'Same as desktop');
@@ -68,6 +164,11 @@ const MOBILE_COLUMN_OPTIONS: [string, string][] = [['', 'Default'], ...MOBILE_CO
 /** Every card-visibility control, with the plain label the CMS shows for it. */
 const CARD_LABELS: Record<keyof SectionCards, string> = {
   presentation: 'Presentation', variant: 'Card style', aspect: 'Image shape',
+  surface: 'Card surface', surfaceColor: 'Card background colour', textColor: 'Card text colour',
+  padding: 'Card padding', border: 'Card border', borderColor: 'Card border colour',
+  radius: 'Card corners', shadow: 'Card shadow', gap: 'Inner spacing',
+  titleSize: 'Title size', titleWeight: 'Title weight', bodySize: 'Body size', lineHeight: 'Line height',
+  metaLayout: 'Metadata layout', metaAlign: 'Metadata alignment', showMetaLabels: 'Metadata labels',
   showImage: 'Image', showExcerpt: 'Summary text', showAuthor: 'Author', showDate: 'Date',
   showReadingTime: 'Reading time', showSport: 'Sport and event', showType: 'Article type',
   showDescription: 'Description', showVenue: 'Venue', showTagline: 'Tagline',
@@ -108,6 +209,17 @@ function Panel({ group, title, count, hint, children, onReset }: {
 export function SectionDesignEditor({ section, onChange }: { section: HomeSection; onChange: (s: HomeSection) => void }) {
   const { mediaItems } = useApp();
   const [picking, setPicking] = useState(false);
+  /*
+   * SS-DEV-04X-P01 — Basic and Advanced modes.
+   *
+   * Basic is everything the CMS offered before this batch: named roles and
+   * named steps, which is all most sections ever need. Advanced adds the
+   * validated colours, opacity, gradient stops, geometry and typography. The
+   * mode is editor state only — it is never stored, so it cannot change a
+   * document or how a page renders, and a section opened by someone else
+   * starts in Basic regardless of who set what.
+   */
+  const [advanced, setAdvanced] = useState(false);
   const s = section as Any;
   const type = section.type;
   const layout = layoutOf(section);
@@ -131,6 +243,13 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
     const nextContainer = next ? { ...restContainer, background: next } : restContainer;
     const { container: _c, ...rest } = s;
     onChange((Object.keys(nextContainer).length ? { ...rest, container: nextContainer } : rest) as HomeSection);
+  };
+  /** SS-DEV-04X-P01: container fields that are not the background. */
+  const patchContainer = (patch: Partial<SectionContainer>) => {
+    const next: Record<string, unknown> = { ...container, ...patch };
+    for (const k of Object.keys(patch)) if (next[k] === undefined || next[k] === '') delete next[k];
+    const { container: _c, ...rest } = s;
+    onChange((Object.keys(next).length ? { ...rest, container: next } : rest) as HomeSection);
   };
   const setCard = (key: keyof SectionCards, value: string | boolean | undefined) => {
     const next: Record<string, unknown> = { ...cards };
@@ -198,6 +317,29 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
     if (k === 'aspect' || k === 'showImage' || k === 'showExcerpt') return !list;
     return true;
   });
+  /*
+   * SS-DEV-04X-P01 — which card controls this presentation can honour.
+   *
+   * The directive forbids offering a control with no effect on the selected
+   * presentation. An event card in the premium overlay is a full-bleed
+   * photograph with its text over a gradient: it paints no panel, so the
+   * panel's surface, padding, border, corners and shadow would do nothing and
+   * are not offered. Everything else applies to every presentation.
+   */
+  const overlayEvent = eventCards && cards.variant === 'overlay';
+  const PANEL_KEYS = ['surface', 'surfaceColor', 'padding', 'border', 'borderColor', 'radius', 'shadow'] as const;
+  const APPEARANCE_KEYS = [...PANEL_KEYS, 'textColor', 'gap', 'titleSize', 'titleWeight', 'bodySize', 'lineHeight'] as const;
+  const META_KEYS = ['metaLayout', 'metaAlign', 'showMetaLabels'] as const;
+  const STRUCTURAL_KEYS = ['presentation', 'variant', 'aspect'] as const;
+  const canCard = (k: keyof SectionCards) =>
+    cardVisible.includes(k) && !(overlayEvent && (PANEL_KEYS as readonly string[]).includes(k));
+  /** The plain show/hide toggles: the card vocabulary minus everything above. */
+  const visibilityFlags = cardVisible.filter((k) =>
+    !(STRUCTURAL_KEYS as readonly string[]).includes(k)
+    && !(APPEARANCE_KEYS as readonly string[]).includes(k)
+    && !(META_KEYS as readonly string[]).includes(k));
+  const appearanceCount = [...APPEARANCE_KEYS, ...META_KEYS].filter((k) => cards[k] !== undefined).length;
+
   const mobileVisible = mobileFields.filter((k) => {
     if (k === 'columns' || k === 'gap') return showGrid;
     if (k === 'focalX' || k === 'focalY') return bg?.kind === 'image';
@@ -206,8 +348,31 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
 
   if (!showBackground && !cardVisible.length && !showGrid && !mobileVisible.length) return null;
 
+  /* The surface this section actually paints, for the contrast notes. */
+  const surfaceLight = bg?.surfaceColor ?? SURFACE_COLORS[bg?.kind ?? 'page']?.light ?? '#fafaf9';
+  const surfaceDark = bg?.surfaceColor ?? SURFACE_COLORS[bg?.kind ?? 'page']?.dark ?? '#0c0d0e';
+  const overImage = bg?.kind === 'image';
+
   return (
     <>
+      <div data-design-mode={advanced ? 'advanced' : 'basic'} className="flex flex-wrap items-center gap-2 rounded-xl border border-stone-300 px-3 py-2 dark:border-stone-700">
+        <span className="text-xs font-bold">Design controls</span>
+        <div className="flex gap-1" role="group" aria-label="Design control detail">
+          {([['basic', 'Basic'], ['advanced', 'Advanced']] as const).map(([v, labelText]) => (
+            <button key={v} type="button" aria-pressed={advanced === (v === 'advanced')}
+              onClick={() => setAdvanced(v === 'advanced')}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${advanced === (v === 'advanced') ? 'border-amber-600 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200' : 'border-stone-300 dark:border-stone-700'}`}>
+              {labelText}
+            </button>
+          ))}
+        </div>
+        <p className="min-w-0 flex-1 text-[11px] text-stone-500 dark:text-stone-400">
+          {advanced
+            ? 'Advanced adds exact colours, opacity, gradients, card geometry and typography. Every colour is checked for contrast as you set it.'
+            : 'Basic covers the named surfaces, spacing and card settings most sections need. Switch to Advanced for exact colours and typography.'}
+        </p>
+      </div>
+
       {showBackground && (
         <Panel group="background" title="Background and surface" count={bg ? Object.keys(bg).length : 0}
           hint="The surface behind this section. Every role has a matching light and dark treatment, so the section stays readable in both themes."
@@ -216,6 +381,46 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
             <Select label="Surface" value={bg?.kind ?? ''} onChange={setKind} options={KIND_OPTIONS} />
             {bg && <Select label="Gradient" value={bg.gradient ?? ''} onChange={(v) => patchBg({ gradient: (v || undefined) as SectionBackground['gradient'] })} options={GRADIENT_OPTIONS} />}
           </div>
+          {advanced && (
+            <div className="space-y-3 rounded-lg border border-stone-200 p-3 dark:border-stone-800" data-advanced="background">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">Advanced surface</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {bg?.kind !== 'image' && (
+                  <HexField label="Exact surface colour" value={bg?.surfaceColor}
+                    onChange={(v) => patchBg({ surfaceColor: v })}
+                    help="Replaces the named surface above. The card and heading colours below are checked against it." />
+                )}
+                {bg && slider('Surface opacity', bg.opacity ?? 100, 10, 100, '%', (opacity) => patchBg({ opacity }))}
+              </div>
+              {bg?.surfaceColor && (
+                <div className="space-y-1 rounded-lg bg-stone-50 p-2 dark:bg-stone-900/50">
+                  <ContrastNote label="Heading on this surface" foreground={readableInk(bg.surfaceColor)} background={bg.surfaceColor} />
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                    Text on this surface automatically uses {readableInk(bg.surfaceColor) === '#f5f5f4' ? 'the light ink' : 'the dark ink'}, whichever reads better — you do not have to choose it.
+                  </p>
+                </div>
+              )}
+              {bg?.gradient === 'custom' && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <HexField label="Gradient start" value={bg.gradientFrom} onChange={(v) => patchBg({ gradientFrom: v })} />
+                  <HexField label="Gradient end" value={bg.gradientTo} onChange={(v) => patchBg({ gradientTo: v })} />
+                  <Select label="Gradient direction" value={bg.gradientDirection ?? ''} onChange={(v) => patchBg({ gradientDirection: (v || undefined) as SectionBackground['gradientDirection'] })} options={DIRECTION_OPTIONS} />
+                  {slider('Gradient opacity', bg.gradientOpacity ?? 100, 10, 100, '%', (gradientOpacity) => patchBg({ gradientOpacity }))}
+                </div>
+              )}
+              {bg?.gradient === 'custom' && !(bg.gradientFrom && bg.gradientTo) && (
+                <p role="alert" className="text-[11px] text-rose-700 dark:text-rose-400">A custom gradient needs both a start and an end colour before this section can be saved.</p>
+              )}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <HexField label="Border colour" value={container.borderColor} onChange={(v) => patchContainer({ borderColor: v })}
+                  help={container.border && container.border !== 'none' ? undefined : 'Set a border in the container settings for this to show.'} />
+                <Select label="Border width" value={container.borderWidth ? String(container.borderWidth) : ''}
+                  onChange={(v) => patchContainer({ borderWidth: (v ? Number(v) : undefined) as SectionContainer['borderWidth'] })} options={BORDER_WIDTH_OPTIONS} />
+                <Select label="Text measure" value={container.measure ?? ''}
+                  onChange={(v) => patchContainer({ measure: (v || undefined) as SectionContainer['measure'] })} options={MEASURE_OPTIONS} />
+              </div>
+            </div>
+          )}
           {bg?.kind === 'image' && (
             <>
               <div className="flex flex-wrap items-center gap-3">
@@ -241,6 +446,7 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
                 {slider('Crop horizontal', bg.focalX ?? 50, 0, 100, '%', (focalX) => patchBg({ focalX }))}
                 {slider('Crop vertical', bg.focalY ?? 50, 0, 100, '%', (focalY) => patchBg({ focalY }))}
               </div>
+              <ContrastNote label="Text over this photograph" overImage />
             </>
           )}
         </Panel>
@@ -256,10 +462,70 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
             {cardVisible.includes('aspect') && cards.showImage !== false && <Select label={CARD_LABELS.aspect} value={cards.aspect ?? ''} onChange={(v) => setCard('aspect', v)} options={ASPECT_OPTIONS} />}
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-3">
-            {cardVisible.filter((k) => k !== 'presentation' && k !== 'variant' && k !== 'aspect').map((k) => (
+            {visibilityFlags.map((k) => (
               <Toggle key={k} label={CARD_LABELS[k]} checked={cards[k] !== false} onChange={(on) => setCard(k, on ? undefined : false)} />
             ))}
           </div>
+          {advanced && (
+            <div className="space-y-3 rounded-lg border border-stone-200 p-3 dark:border-stone-800" data-advanced="cards">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                Advanced card appearance
+                <span className="ml-2 font-normal normal-case tracking-normal">{appearanceCount ? `${appearanceCount} set` : 'none set'}</span>
+              </p>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {canCard('surface') && <Select label={CARD_LABELS.surface} value={cards.surface ?? ''} onChange={(v) => setCard('surface', v)} options={CARD_SURFACE_OPTIONS} />}
+                {canCard('padding') && <Select label={CARD_LABELS.padding} value={cards.padding ?? ''} onChange={(v) => setCard('padding', v)} options={CARD_PADDING_OPTIONS} />}
+                {canCard('border') && <Select label={CARD_LABELS.border} value={cards.border ?? ''} onChange={(v) => setCard('border', v)} options={CARD_BORDER_OPTIONS} />}
+                {canCard('radius') && <Select label={CARD_LABELS.radius} value={cards.radius ?? ''} onChange={(v) => setCard('radius', v)} options={CARD_RADIUS_OPTIONS} />}
+                {canCard('shadow') && <Select label={CARD_LABELS.shadow} value={cards.shadow ?? ''} onChange={(v) => setCard('shadow', v)} options={CARD_SHADOW_OPTIONS} />}
+                {canCard('gap') && <Select label={CARD_LABELS.gap} value={cards.gap ?? ''} onChange={(v) => setCard('gap', v)} options={CARD_GAP_OPTIONS} />}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {canCard('surfaceColor') && <HexField label={CARD_LABELS.surfaceColor} value={cards.surfaceColor} onChange={(v) => setCard('surfaceColor', v)} help="Overrides the card surface above." />}
+                {canCard('textColor') && <HexField label={CARD_LABELS.textColor} value={cards.textColor} onChange={(v) => setCard('textColor', v)} help="Summaries and metadata are derived from this, so they stay subordinate." />}
+                {canCard('borderColor') && <HexField label={CARD_LABELS.borderColor} value={cards.borderColor} onChange={(v) => setCard('borderColor', v)} />}
+              </div>
+
+              {(cards.surfaceColor || cards.textColor) && (
+                <div className="space-y-1 rounded-lg bg-stone-50 p-2 dark:bg-stone-900/50">
+                  <ContrastNote label="Card text on the card"
+                    foreground={cards.textColor ?? readableInk(cards.surfaceColor ?? surfaceLight)}
+                    background={cards.surfaceColor ?? (cards.surface === 'inverse' ? '#1c1917' : surfaceLight)} />
+                  {!cards.textColor && cards.surfaceColor && (
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                      With no text colour set, the card automatically uses {readableInk(cards.surfaceColor) === '#f5f5f4' ? 'the light ink' : 'the dark ink'} — whichever reads better on this background.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {canCard('titleSize') && <Select label={CARD_LABELS.titleSize} value={cards.titleSize ?? ''} onChange={(v) => setCard('titleSize', v)} options={TEXT_SIZE_OPTIONS} />}
+                {canCard('titleWeight') && <Select label={CARD_LABELS.titleWeight} value={cards.titleWeight ?? ''} onChange={(v) => setCard('titleWeight', v)} options={WEIGHT_OPTIONS} />}
+                {canCard('bodySize') && <Select label={CARD_LABELS.bodySize} value={cards.bodySize ?? ''} onChange={(v) => setCard('bodySize', v)} options={TEXT_SIZE_OPTIONS} />}
+                {canCard('lineHeight') && <Select label={CARD_LABELS.lineHeight} value={cards.lineHeight ?? ''} onChange={(v) => setCard('lineHeight', v)} options={LINE_HEIGHT_OPTIONS} />}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {cardVisible.includes('metaLayout') && <Select label={CARD_LABELS.metaLayout} value={cards.metaLayout ?? ''} onChange={(v) => setCard('metaLayout', v)} options={META_LAYOUT_OPTIONS} />}
+                {cardVisible.includes('metaAlign') && <Select label={CARD_LABELS.metaAlign} value={cards.metaAlign ?? ''} onChange={(v) => setCard('metaAlign', v)} options={META_ALIGN_OPTIONS} />}
+              </div>
+              {cardVisible.includes('showMetaLabels') && (
+                <Toggle label={CARD_LABELS.showMetaLabels} checked={cards.showMetaLabels !== false} onChange={(on) => setCard('showMetaLabels', on ? undefined : false)} />
+              )}
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                Metadata is readable at every width without configuring anything: on the automatic setting a row shows its label and value side by side while the card is wide enough, and stacks them once it is not.
+              </p>
+              {overlayEvent && (
+                <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                  The premium overlay paints no panel, so the card surface, padding, border, corner and shadow controls are not offered for it.
+                </p>
+              )}
+            </div>
+          )}
+
           {eventCards && cards.variant === 'overlay' && cards.showImage === false && (
             <p className="text-[11px] text-stone-500 dark:text-stone-400">With its photography turned off, every overlay card uses the editorial plate.</p>
           )}

@@ -16,14 +16,19 @@ import React from 'react';
 import Link from 'next/link';
 import { SportIcon } from '../ui/SportIcon';
 import styles from './SportTile.module.css';
+import { cardAppearance } from './cardAppearance';
 import type { ResolvedSection } from '../../../server/services/public/siteLayout';
 import type { SectionCards } from '../../lib/siteExperience/types';
 
 export type SportTileItem = Extract<ResolvedSection, { type: 'sportsGrid' }>['sports'][number];
 
 /** SS-DEV-03D: metadata visibility from the owning section. Absent = shown. */
-export const SportTile: React.FC<{ sport: SportTileItem; cards?: SectionCards }> = ({ sport: sp, cards }) => (
-  <Link href={`/${sp.slug}/`} className={styles.tile} data-card="sport">
+export const SportTile: React.FC<{ sport: SportTileItem; cards?: SectionCards }> = ({ sport: sp, cards }) => {
+  /* SS-DEV-04X-P01: the shared card appearance. Absent configuration returns
+     an empty appearance, so the tile's markup is unchanged. */
+  const a = cardAppearance(cards);
+  return (
+  <Link href={`/${sp.slug}/`} className={`${styles.tile}${a.className ? ` ${a.className}` : ''}`} data-card="sport" {...a.attrs} style={a.style}>
     <div>
       <div className={styles.head}>
         <SportIcon slug={sp.slug} name={sp.name} icon={sp.icon} iconImage={sp.iconImage} size="lg" />
@@ -37,4 +42,5 @@ export const SportTile: React.FC<{ sport: SportTileItem; cards?: SectionCards }>
       <span className={styles.go}>Explore <span aria-hidden="true">&rarr;</span></span>
     </div>
   </Link>
-);
+  );
+};

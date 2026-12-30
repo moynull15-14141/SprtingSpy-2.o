@@ -46,6 +46,7 @@
   :root {
     /* Text */
     --ss-ink: #1c1917;          /* stone-900  — headlines, body */
+    --ss-ink-strong: #0c0a09;   /* stone-950  — the `strong` heading role */
     --ss-ink-soft: #57534e;     /* stone-600  — standfirsts, meta */
     --ss-ink-muted: #78716c;    /* stone-500  — timestamps, captions */
     /* Surfaces */
@@ -64,6 +65,13 @@
     --ss-accent-quiet: #a8a29e; /* stone-400 — de-emphasised label rules */
     --ss-focus: #fbbf24;        /* amber-400 — the focus ring, both themes */
 
+    /* SS-DEV-04X-P01: two header roles whose light/dark pair matches neither
+       --ss-accent nor --ss-ink-soft exactly. Declared so the section header
+       renders byte-identically to the Tailwind utilities it replaces, while
+       still re-pointing on an inverse or image surface. */
+    --ss-header-eyebrow: #b45309;     /* amber-700 */
+    --ss-header-description: #57534e; /* stone-600 */
+
     /* Editorial typography scale (letter-spacing only; sizes stay with the
        components so nothing reflows from adding a token). */
     --ss-tracking-eyebrow: 0.14em;
@@ -76,6 +84,7 @@
 
   :root.dark {
     --ss-ink: #f5f5f4;          /* stone-100 */
+    --ss-ink-strong: #ffffff;
     --ss-ink-soft: #d6d3d1;     /* stone-300 */
     --ss-ink-muted: #a8a29e;    /* stone-400 */
     --ss-surface: #0c0d0e;
@@ -87,6 +96,8 @@
     --ss-accent: #fbbf24;       /* amber-400 */
     --ss-accent-strong: #fcd34d;/* amber-300 — hover */
     --ss-accent-quiet: #57534e; /* stone-600 */
+    --ss-header-eyebrow: #f59e0b;     /* amber-500 */
+    --ss-header-description: #a8a29e; /* stone-400 */
   }
 
   @media (min-width: 768px) {

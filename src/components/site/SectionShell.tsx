@@ -45,8 +45,7 @@ export function spacingProps(c?: SectionContainer, m?: SectionMobile): Record<st
 
 /** The numeric background controls, as typed CSS custom properties. Clamped by the validator. */
 function backgroundVariables(c?: SectionContainer, m?: SectionMobile): React.CSSProperties | undefined {
-  const bg = c?.background;
-  if (!bg) return undefined;
+  const bg = c?.background ?? ({} as NonNullable<SectionContainer['background']>);
   const vars: Record<string, string> = {};
   if (bg.focalX !== undefined) vars['--focal-x'] = `${bg.focalX}%`;
   if (bg.focalY !== undefined) vars['--focal-y'] = `${bg.focalY}%`;
@@ -54,6 +53,20 @@ function backgroundVariables(c?: SectionContainer, m?: SectionMobile): React.CSS
   if (bg.zoom !== undefined) vars['--zoom'] = String(bg.zoom / 100);
   if (m?.focalX !== undefined) vars['--mobile-focal-x'] = `${m.focalX}%`;
   if (m?.focalY !== undefined) vars['--mobile-focal-y'] = `${m.focalY}%`;
+  /*
+   * SS-DEV-04X-P01 — validated colours reach the page only here, as the value
+   * of a custom property. The validator has already proved each is exactly
+   * `#` + six hex digits, so nothing can close the declaration or open
+   * another; and because no class name or selector is ever composed from
+   * configuration, a colour cannot reach anything but the property it names.
+   */
+  if (bg.surfaceColor) vars['--ss-surface-custom'] = bg.surfaceColor;
+  if (bg.opacity !== undefined) vars['--ss-surface-opacity'] = String(bg.opacity / 100);
+  if (bg.gradientFrom) vars['--ss-gradient-from'] = bg.gradientFrom;
+  if (bg.gradientTo) vars['--ss-gradient-to'] = bg.gradientTo;
+  if (bg.gradientOpacity !== undefined) vars['--ss-gradient-opacity'] = String(bg.gradientOpacity / 100);
+  if (c?.borderColor) vars['--ss-border-custom'] = c.borderColor;
+  if (c?.borderWidth !== undefined) vars['--ss-border-width'] = `${c.borderWidth}px`;
   return Object.keys(vars).length ? (vars as React.CSSProperties) : undefined;
 }
 
@@ -95,6 +108,10 @@ export function SectionShell({ id, container, mobile, background, label, labelle
       data-shadow={c?.shadow}
       data-bg={bg?.kind}
       data-gradient={bg?.gradient}
+      data-bg-custom={bg?.surfaceColor ? 'true' : undefined}
+      data-gradient-direction={bg?.gradientDirection}
+      data-border-custom={c?.borderColor ? 'true' : undefined}
+      data-measure={c?.measure}
       data-mobile-padding={mobile?.padding}
       data-mobile-space-above={mobile?.spaceAbove}
       data-mobile-space-below={mobile?.spaceBelow}

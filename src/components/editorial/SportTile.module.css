@@ -91,3 +91,16 @@
 @media (min-width: 640px) {
   .name { font-size: 1.125rem; }
 }
+
+/* ── SS-DEV-04X-P01 (G05, shared correction): shrink floors ────────────────
+ * The tile's head and foot are flex rows with space-between and no min-width,
+ * the same latent overflow the classic event card actually hit. A long sport
+ * name beside an event count, or a long article count beside "Explore →", can
+ * push past the tile in a two-column mobile grid. Fixed structurally here, as
+ * on the event card, rather than exposed as a control. */
+.head { gap: 0.5rem; min-width: 0; }
+.head > span { flex: 0 0 auto; }
+.name, .tagline { min-width: 0; overflow-wrap: anywhere; }
+.foot { gap: 0.5rem; min-width: 0; flex-wrap: wrap; row-gap: 0.25rem; }
+.foot > span { min-width: 0; }
+.go { flex: 0 0 auto; }

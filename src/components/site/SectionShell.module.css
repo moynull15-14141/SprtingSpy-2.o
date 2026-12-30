@@ -146,12 +146,57 @@
 :global(.dark) .shell[data-bg='inverse'] { background-color: #0c0a09; }
 :global(.dark) .shell[data-bg='accent'] { background-color: #2b1d06; }
 
-/* An inverse or image surface must carry its own readable text colour: the
-   section's Tailwind text utilities are light-theme values. */
-.shell[data-bg='inverse'] :is(h2, h3, p, span, a, strong),
-.shell[data-bg='image'] :is(h2, h3, p, span, a, strong) { color: inherit; }
-.shell[data-bg='inverse'] article, .shell[data-bg='image'] article,
-.shell[data-bg='inverse'] a[href], .shell[data-bg='image'] a[href] { color: initial; }
+/* ── SS-DEV-04X-P01: surface-aware foreground tokens ──────────────────────
+ * A section with its own surface opens an inner scope of the SAME token
+ * contract the page declares on :root. Descendants keep resolving
+ * `var(--ss-ink)` exactly as they always have; the section only changes what
+ * "ink" means inside itself.
+ *
+ * This replaces the two descendant colour rules this file used to carry
+ * (SS-DEV-03D). Those were removed because neither could work:
+ *
+ *   `:is(h2,h3,p,span,a,strong) { color: inherit }` erased a nested card's own
+ *   colour, so a white card inside a dark band rendered near-white text on
+ *   white (G02). `article, a[href] { color: initial }` resolved to the UA
+ *   default — black — not to the surface's light ink, so links on a dark band
+ *   rendered black (G01), and a higher-specificity header rule outranked the
+ *   repair entirely, leaving the heading at light-theme ink (G01).
+ *
+ * Tokens have none of those failure modes: they inherit, they compose, and a
+ * nested card that paints its own surface simply re-points them again. No
+ * descendant's `color` is touched by this file any more.
+ *
+ * `--ss-surface-local` records the surface actually painted here, so a nested
+ * card and the CMS contrast checker can both resolve what they sit on. */
+.shell[data-bg='surface'] { --ss-surface-local: #ffffff; }
+.shell[data-bg='subtle'] { --ss-surface-local: #f5f5f4; }
+.shell[data-bg='accent'] { --ss-surface-local: #fffbeb; }
+.shell[data-bg='inverse'] { --ss-surface-local: #1c1917; }
+.shell[data-bg='image'] { --ss-surface-local: #1c1917; }
+:global(.dark) .shell[data-bg='surface'] { --ss-surface-local: #121417; }
+:global(.dark) .shell[data-bg='subtle'] { --ss-surface-local: #1c1917; }
+:global(.dark) .shell[data-bg='accent'] { --ss-surface-local: #2b1d06; }
+:global(.dark) .shell[data-bg='inverse'] { --ss-surface-local: #0c0a09; }
+
+/* The two dark surfaces are dark in BOTH themes, so they carry the on-dark
+   foreground set unconditionally. The three light surfaces match the page in
+   each theme and therefore re-point nothing. */
+.shell[data-bg='inverse'], .shell[data-bg='image'] {
+  --ss-ink: #f5f5f4;
+  --ss-ink-strong: #ffffff;
+  --ss-ink-soft: #d6d3d1;
+  --ss-ink-muted: #a8a29e;
+  --ss-line: #44403c;
+  --ss-line-strong: #57534e;
+  --ss-accent: #fbbf24;
+  --ss-accent-strong: #fcd34d;
+  --ss-accent-quiet: #78716c;
+  --ss-header-eyebrow: #fbbf24;
+  --ss-header-description: #d6d3d1;
+  --ss-surface: #1c1917;
+  --ss-surface-raised: #292524;
+  --ss-surface-sunken: #0c0a09;
+}
 
 .background, .scrim, .gradient { position: absolute; inset: 0; pointer-events: none; }
 .background { z-index: -3; overflow: hidden; border-radius: inherit; }
@@ -213,3 +258,50 @@
     transform-origin: var(--mobile-focal-x, var(--focal-x, 50%)) var(--mobile-focal-y, var(--focal-y, 50%));
   }
 }
+
+/* ── SS-DEV-04X-P01: validated custom surface, gradient, border and measure ──
+ * Every value below arrives as a custom property whose content the validator
+ * has already restricted to `#` + six hex digits or a bounded number. No rule
+ * here is composed from configuration: the selectors are fixed and only the
+ * property values vary, so a section cannot introduce a declaration this file
+ * does not already contain. */
+.shell[data-bg-custom='true'] {
+  background-color: var(--ss-surface-custom);
+  --ss-surface-local: var(--ss-surface-custom);
+}
+/* Opacity applies to the painted surface, never to the content: a translucent
+   section with unreadable text is exactly what this batch exists to prevent. */
+.shell[data-bg] { position: relative; isolation: isolate; }
+.shell[data-bg]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -4;
+  border-radius: inherit;
+  background-color: transparent;
+  opacity: var(--ss-surface-opacity, 1);
+  pointer-events: none;
+}
+.shell[data-bg][data-bg-custom='true'] { background-color: transparent; }
+.shell[data-bg][data-bg-custom='true']::before { background-color: var(--ss-surface-custom); }
+
+.shell[data-gradient='custom'] .gradient {
+  background: linear-gradient(var(--ss-gradient-angle, 180deg), var(--ss-gradient-from), var(--ss-gradient-to));
+  opacity: var(--ss-gradient-opacity, 1);
+}
+.shell[data-gradient-direction='to-bottom'] { --ss-gradient-angle: 180deg; }
+.shell[data-gradient-direction='to-top'] { --ss-gradient-angle: 0deg; }
+.shell[data-gradient-direction='to-right'] { --ss-gradient-angle: 90deg; }
+.shell[data-gradient-direction='to-left'] { --ss-gradient-angle: 270deg; }
+.shell[data-gradient-direction='diagonal'] { --ss-gradient-angle: 135deg; }
+
+.shell[data-border-custom='true'] { border-color: var(--ss-border-custom); }
+.shell[data-border]:not([data-border='none']) { border-width: var(--ss-border-width, 1px); }
+
+/* Text measure. Applied to the section's own text block, not to its grid, so a
+   card grid keeps every column it was given. */
+.shell[data-measure] :is(p, h2, h3):not([class*='Card']) { max-width: var(--ss-measure, none); }
+.shell[data-measure='narrow'] { --ss-measure: 42ch; }
+.shell[data-measure='normal'] { --ss-measure: 60ch; }
+.shell[data-measure='wide'] { --ss-measure: 78ch; }
+.shell[data-measure='full'] { --ss-measure: none; }

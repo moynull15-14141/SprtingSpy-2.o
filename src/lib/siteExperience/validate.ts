@@ -13,6 +13,8 @@ import {
   FEATURED_HEADER_FIELDS, ARTICLES_HEADER_FIELDS, EVENT_HEADER_FIELDS, NO_HEADER_TYPES,
   type SectionBackground, type SectionCards, type SectionGrid, type SectionMobile,
   BACKGROUND_KINDS, BACKGROUND_GRADIENTS, CARD_PRESENTATIONS, CARD_VARIANTS, CARD_ASPECTS, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS,
+  GRADIENT_DIRECTIONS, BORDER_WIDTHS, CARD_SURFACES, CARD_PADDINGS, CARD_BORDERS, CARD_RADII, CARD_SHADOWS, CARD_GAPS,
+  META_LAYOUTS, META_ALIGNMENTS, TEXT_SIZES, TEXT_WEIGHTS, LINE_HEIGHTS, TEXT_MEASURES, TEXT_COLOR_ROLES, HEX_COLOR,
   ARTICLE_CARD_FIELDS, EVENT_CARD_FIELDS, SPORT_TILE_FIELDS, EDITION_CARD_FIELDS,
   GRID_FIELDS, MOBILE_FIELDS, INTRO_MOBILE_FIELDS, BLOCK_MOBILE_FIELDS, NO_GRID_TYPES, NO_CARD_TYPES,
   type EventSelection, type SportSelection, type EditionSelection, type TimelineSelection,
@@ -24,6 +26,18 @@ import { validateSafeUrl } from '../../../server/validation';
 
 export class ConfigError extends Error {}
 const fail = (path: string, message: string): never => { throw new ConfigError(`${path}: ${message}`); };
+
+/**
+ * SS-DEV-04X-P01 — the only gate a stored colour passes through.
+ *
+ * Exactly `#` plus six hexadecimal digits. Three-digit shorthand, named
+ * colours, `rgb()`, `hsl()`, `var()`, `url()` and every other functional
+ * notation are rejected, so nothing that could carry a second declaration, a
+ * network request or a selector can be stored. The accepted value is emitted
+ * only as the value of a CSS custom property.
+ */
+const hexColor = (v: unknown, path: string): string =>
+  typeof v === 'string' && HEX_COLOR.test(v.trim()) ? v.trim().toLowerCase() : fail(path, 'must be a colour like #1c1917');
 
 type Obj = Record<string, unknown>;
 function obj(v: unknown, path: string, keys: string[]): Obj {
@@ -394,7 +408,8 @@ function introAppearance(v: unknown, path: string): IntroAppearance {
  * Image controls carry IntroAppearance's exact ranges.
  */
 function sectionBackground(v: unknown, path: string): SectionBackground {
-  const o = objOpt(v, path, ['kind'], ['gradient', 'mediaId', 'focalX', 'focalY', 'overlay', 'zoom']);
+  const o = objOpt(v, path, ['kind'], ['gradient', 'mediaId', 'focalX', 'focalY', 'overlay', 'zoom',
+    'surfaceColor', 'opacity', 'gradientFrom', 'gradientTo', 'gradientDirection', 'gradientOpacity']);
   const kind = oneOf(o.kind, `${path}.kind`, BACKGROUND_KINDS);
   const has = (k: string) => Object.hasOwn(o, k);
   if (kind === 'image' && !has('mediaId')) fail(`${path}.mediaId`, 'is required for an image background');
@@ -402,6 +417,17 @@ function sectionBackground(v: unknown, path: string): SectionBackground {
   for (const k of ['focalX', 'focalY', 'overlay', 'zoom']) {
     if (kind !== 'image' && has(k)) fail(`${path}.${k}`, 'only applies to an image background');
   }
+  // SS-DEV-04X-P01: a custom gradient needs both stops, and stops only mean
+  // something for a custom gradient. A custom surface colour cannot be
+  // combined with an image, which already paints the surface.
+  const gradientKind = has('gradient') ? o.gradient : undefined;
+  if (gradientKind === 'custom' && !(has('gradientFrom') && has('gradientTo'))) {
+    fail(`${path}.gradientFrom`, 'a custom gradient needs both a start and an end colour');
+  }
+  if (gradientKind !== 'custom' && (has('gradientFrom') || has('gradientTo'))) {
+    fail(`${path}.gradientFrom`, 'only applies to a custom gradient');
+  }
+  if (kind === 'image' && has('surfaceColor')) fail(`${path}.surfaceColor`, 'does not apply to an image background');
   return {
     kind,
     ...(has('gradient') ? { gradient: oneOf(o.gradient, `${path}.gradient`, BACKGROUND_GRADIENTS) } : {}),
@@ -410,6 +436,13 @@ function sectionBackground(v: unknown, path: string): SectionBackground {
     ...(has('focalY') ? { focalY: int(o.focalY, `${path}.focalY`, 0, 100) } : {}),
     ...(has('overlay') ? { overlay: int(o.overlay, `${path}.overlay`, 25, 90) } : {}),
     ...(has('zoom') ? { zoom: int(o.zoom, `${path}.zoom`, 100, 160) } : {}),
+    // SS-DEV-04X-P01: validated custom surface and gradient.
+    ...(has('surfaceColor') ? { surfaceColor: hexColor(o.surfaceColor, `${path}.surfaceColor`) } : {}),
+    ...(has('opacity') ? { opacity: int(o.opacity, `${path}.opacity`, 10, 100) } : {}),
+    ...(has('gradientFrom') ? { gradientFrom: hexColor(o.gradientFrom, `${path}.gradientFrom`) } : {}),
+    ...(has('gradientTo') ? { gradientTo: hexColor(o.gradientTo, `${path}.gradientTo`) } : {}),
+    ...(has('gradientDirection') ? { gradientDirection: oneOf(o.gradientDirection, `${path}.gradientDirection`, GRADIENT_DIRECTIONS) } : {}),
+    ...(has('gradientOpacity') ? { gradientOpacity: int(o.gradientOpacity, `${path}.gradientOpacity`, 10, 100) } : {}),
   };
 }
 
@@ -427,6 +460,10 @@ function sectionContainer(v: unknown, path: string, allowed: readonly (keyof Sec
     ...pick('border', CONTAINER_BORDERS),
     ...pick('radius', CONTAINER_RADII),
     ...pick('shadow', CONTAINER_SHADOWS),
+    // SS-DEV-04X-P01: border detail and text measure.
+    ...(Object.hasOwn(o, 'borderColor') ? { borderColor: hexColor(o.borderColor, `${path}.borderColor`) } : {}),
+    ...(Object.hasOwn(o, 'borderWidth') ? { borderWidth: oneOfNumber(o.borderWidth, `${path}.borderWidth`, BORDER_WIDTHS) } : {}),
+    ...pick('measure', TEXT_MEASURES),
   };
 }
 
@@ -444,6 +481,23 @@ function sectionCards(v: unknown, path: string, allowed: readonly (keyof Section
     ...(has('variant') ? { variant: oneOf(o.variant, `${path}.variant`, variants) as SectionCards['variant'] } : {}),
     ...(has('aspect') ? { aspect: oneOf(o.aspect, `${path}.aspect`, CARD_ASPECTS) } : {}),
     ...Object.fromEntries(flags.filter((f) => has(f)).map((f) => [f, bool(o[f], `${path}.${f}`)])),
+    // SS-DEV-04X-P01: shared card appearance, metadata layout and typography.
+    ...(has('surface') ? { surface: oneOf(o.surface, `${path}.surface`, CARD_SURFACES) } : {}),
+    ...(has('surfaceColor') ? { surfaceColor: hexColor(o.surfaceColor, `${path}.surfaceColor`) } : {}),
+    ...(has('textColor') ? { textColor: hexColor(o.textColor, `${path}.textColor`) } : {}),
+    ...(has('padding') ? { padding: oneOf(o.padding, `${path}.padding`, CARD_PADDINGS) } : {}),
+    ...(has('border') ? { border: oneOf(o.border, `${path}.border`, CARD_BORDERS) } : {}),
+    ...(has('borderColor') ? { borderColor: hexColor(o.borderColor, `${path}.borderColor`) } : {}),
+    ...(has('radius') ? { radius: oneOf(o.radius, `${path}.radius`, CARD_RADII) } : {}),
+    ...(has('shadow') ? { shadow: oneOf(o.shadow, `${path}.shadow`, CARD_SHADOWS) } : {}),
+    ...(has('gap') ? { gap: oneOf(o.gap, `${path}.gap`, CARD_GAPS) } : {}),
+    ...(has('titleSize') ? { titleSize: oneOf(o.titleSize, `${path}.titleSize`, TEXT_SIZES) } : {}),
+    ...(has('titleWeight') ? { titleWeight: oneOf(o.titleWeight, `${path}.titleWeight`, TEXT_WEIGHTS) } : {}),
+    ...(has('bodySize') ? { bodySize: oneOf(o.bodySize, `${path}.bodySize`, TEXT_SIZES) } : {}),
+    ...(has('lineHeight') ? { lineHeight: oneOf(o.lineHeight, `${path}.lineHeight`, LINE_HEIGHTS) } : {}),
+    ...(has('metaLayout') ? { metaLayout: oneOf(o.metaLayout, `${path}.metaLayout`, META_LAYOUTS) } : {}),
+    ...(has('metaAlign') ? { metaAlign: oneOf(o.metaAlign, `${path}.metaAlign`, META_ALIGNMENTS) } : {}),
+    ...(has('showMetaLabels') ? { showMetaLabels: bool(o.showMetaLabels, `${path}.showMetaLabels`) } : {}),
   };
 }
 
@@ -526,6 +580,18 @@ function sectionHeader(v: unknown, path: string, allowed: readonly (keyof Sectio
     ...enumField('font', HEADER_FONTS),
     ...enumField('align', HEADER_ALIGNMENTS),
     ...enumField('textRole', HEADER_TEXT_ROLES),
+    // SS-DEV-04X-P01: independent colour roles, hex overrides and typography.
+    ...enumField('headingColor', TEXT_COLOR_ROLES),
+    ...enumField('eyebrowColor', TEXT_COLOR_ROLES),
+    ...enumField('descriptionColor', TEXT_COLOR_ROLES),
+    ...enumField('linkColor', TEXT_COLOR_ROLES),
+    ...(has('headingHex') ? { headingHex: hexColor(o.headingHex, `${path}.headingHex`) } : {}),
+    ...(has('eyebrowHex') ? { eyebrowHex: hexColor(o.eyebrowHex, `${path}.eyebrowHex`) } : {}),
+    ...(has('descriptionHex') ? { descriptionHex: hexColor(o.descriptionHex, `${path}.descriptionHex`) } : {}),
+    ...(has('linkHex') ? { linkHex: hexColor(o.linkHex, `${path}.linkHex`) } : {}),
+    ...enumField('weight', TEXT_WEIGHTS),
+    ...enumField('lineHeight', LINE_HEIGHTS),
+    ...enumField('measure', TEXT_MEASURES),
     ...enumField('accentRole', HEADER_ACCENT_ROLES),
     ...(has('showEyebrow') ? { showEyebrow: bool(o.showEyebrow, `${path}.showEyebrow`) } : {}),
     ...(has('divider') ? { divider: bool(o.divider, `${path}.divider`) } : {}),

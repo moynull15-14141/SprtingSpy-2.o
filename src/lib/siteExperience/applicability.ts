@@ -19,7 +19,7 @@ import {
 } from './types';
 
 /** Every container field. An intro banner takes only the spacing pair. */
-export const CONTAINER_FIELDS = ['background', 'width', 'align', 'spaceAbove', 'spaceBelow', 'padding', 'border', 'radius', 'shadow'] as const;
+export const CONTAINER_FIELDS = ['background', 'width', 'align', 'spaceAbove', 'spaceBelow', 'padding', 'border', 'radius', 'shadow', 'borderColor', 'borderWidth', 'measure'] as const;
 
 export const containerFieldsFor = (type: HomeSectionType): readonly (keyof SectionContainer)[] =>
   (NO_CONTAINER_TYPES as readonly string[]).includes(type) ? [] : type === 'intro' ? INTRO_CONTAINER_FIELDS : CONTAINER_FIELDS;
