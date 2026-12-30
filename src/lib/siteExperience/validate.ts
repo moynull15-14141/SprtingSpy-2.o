@@ -26,6 +26,8 @@ import {
   HEADER_RESPONSIVE_FIELDS, HEADER_APPEARANCE_FIELDS, type HeaderAppearance, type HeaderResponsive,
   FOOTER_SURFACES, FOOTER_COLUMN_COUNTS, FOOTER_GAPS, SOCIAL_SIZES, SOCIAL_STYLES,
   FOOTER_RESPONSIVE_FIELDS, FOOTER_APPEARANCE_FIELDS, type FooterAppearance, type FooterResponsive,
+  BLOCK_SURFACES, CTA_STYLES, CTA_SIZES, BLOCK_RESPONSIVE_FIELDS, BLOCK_APPEARANCE_FIELDS,
+  type BlockAppearance, type BlockResponsive,
 } from './types';
 import { CONTAINER_FIELDS, cardFieldsFor, containerFieldsFor, cardVariantsFor, headerFieldsFor, mobileFieldsFor, tabletFieldsFor } from './applicability';
 import { validateSafeUrl } from '../../../server/validation';
@@ -678,11 +680,15 @@ function section(v: unknown, path: string): HomeSection {
     case 'block': {
       const hasEyebrow = Object.hasOwn(v as Obj, 'eyebrow');
       const hasPresentation = Object.hasOwn(v as Obj, 'presentation');
-      const { o, ...b } = base(['blockId', ...(hasEyebrow ? ['eyebrow'] : []), ...(hasPresentation ? ['presentation'] : [])]);
+      // SS-DEV-04X-P02 §7: this placement's override of the block's own dress.
+      const hasAppearance = Object.hasOwn(v as Obj, 'appearance');
+      const { o, ...b } = base(['blockId', ...(hasEyebrow ? ['eyebrow'] : []), ...(hasPresentation ? ['presentation'] : []), ...(hasAppearance ? ['appearance'] : [])]);
+      const appearance = hasAppearance ? blockAppearanceOf(o.appearance, `${path}.appearance`) : {};
       return {
         ...b, type, blockId: id(o.blockId, `${path}.blockId`),
         ...(hasEyebrow ? { eyebrow: text(o.eyebrow, `${path}.eyebrow`, 80) } : {}),
         ...(hasPresentation ? { presentation: oneOf(o.presentation, `${path}.presentation`, CARD_PRESENTATIONS) } : {}),
+        ...(Object.keys(appearance).length ? { appearance } : {}),
       };
     }
     case 'adSlot': { const { o, ...b } = base(['slot']); return { ...b, type, slot: oneOf(o.slot, `${path}.slot`, ['HOMEPAGE_TOP', 'HOMEPAGE_MIDDLE'] as const) }; }
@@ -741,6 +747,47 @@ export function validateHomepage(v: unknown): HomepageConfig {
   const sections = uniqueIds(arr(o.sections, 'homepage.sections', 30).map((s, i) => section(s, `homepage.sections[${i}]`)), 'homepage.sections');
   for (const slot of ['HOMEPAGE_TOP', 'HOMEPAGE_MIDDLE']) if (sections.filter((s) => s.type === 'adSlot' && s.slot === slot).length > 1) fail('homepage.sections', `ad slot ${slot} can be placed only once`);
   return { sections };
+}
+
+/**
+ * SS-DEV-04X-P02 §7 — a global block's dress, validated once for both the
+ * block document and a homepage placement's override of it.
+ */
+function blockResponsive(v: unknown, path: string): BlockResponsive {
+  const o = objOpt(v, path, [], [...BLOCK_RESPONSIVE_FIELDS]);
+  const out: Record<string, unknown> = {};
+  if (Object.hasOwn(o, 'padding')) out.padding = oneOf(o.padding, `${path}.padding`, CARD_PADDINGS);
+  if (Object.hasOwn(o, 'align')) out.align = oneOf(o.align, `${path}.align`, CONTAINER_ALIGNMENTS);
+  if (Object.hasOwn(o, 'titleSize')) out.titleSize = oneOf(o.titleSize, `${path}.titleSize`, TEXT_SIZES);
+  if (Object.hasOwn(o, 'bodySize')) out.bodySize = oneOf(o.bodySize, `${path}.bodySize`, TEXT_SIZES);
+  return out as BlockResponsive;
+}
+
+export function blockAppearanceOf(v: unknown, path: string): BlockAppearance {
+  const o = objOpt(v, path, [], [...BLOCK_APPEARANCE_FIELDS]);
+  const has = (k: string) => Object.hasOwn(o, k);
+  const out: Record<string, unknown> = {};
+  if (has('surface')) out.surface = oneOf(o.surface, `${path}.surface`, BLOCK_SURFACES);
+  for (const k of ['surfaceColor', 'textColor', 'accentColor', 'borderColor'] as const) {
+    if (has(k)) out[k] = hexColor(o[k], `${path}.${k}`);
+  }
+  if (has('titleSize')) out.titleSize = oneOf(o.titleSize, `${path}.titleSize`, TEXT_SIZES);
+  if (has('titleWeight')) out.titleWeight = oneOf(o.titleWeight, `${path}.titleWeight`, TEXT_WEIGHTS);
+  if (has('bodySize')) out.bodySize = oneOf(o.bodySize, `${path}.bodySize`, TEXT_SIZES);
+  if (has('lineHeight')) out.lineHeight = oneOf(o.lineHeight, `${path}.lineHeight`, LINE_HEIGHTS);
+  if (has('align')) out.align = oneOf(o.align, `${path}.align`, CONTAINER_ALIGNMENTS);
+  if (has('measure')) out.measure = oneOf(o.measure, `${path}.measure`, TEXT_MEASURES);
+  if (has('padding')) out.padding = oneOf(o.padding, `${path}.padding`, CARD_PADDINGS);
+  if (has('border')) out.border = oneOf(o.border, `${path}.border`, CARD_BORDERS);
+  if (has('radius')) out.radius = oneOf(o.radius, `${path}.radius`, CARD_RADII);
+  if (has('shadow')) out.shadow = oneOf(o.shadow, `${path}.shadow`, CARD_SHADOWS);
+  if (has('ctaStyle')) out.ctaStyle = oneOf(o.ctaStyle, `${path}.ctaStyle`, CTA_STYLES);
+  if (has('ctaSize')) out.ctaSize = oneOf(o.ctaSize, `${path}.ctaSize`, CTA_SIZES);
+  if (has('mobile')) {
+    const m = blockResponsive(o.mobile, `${path}.mobile`);
+    if (Object.keys(m).length) out.mobile = m;
+  }
+  return out as BlockAppearance;
 }
 
 /**
@@ -894,14 +941,15 @@ export function validateBlocks(v: unknown): BlocksConfig {
   const o = obj(v, 'blocks', ['items']);
   return { items: uniqueIds(arr(o.items, 'blocks.items', 30).map((raw, i) => {
     const p = `blocks.items[${i}]`;
-    const b = obj(raw, p, ['id', 'name', 'type', 'enabled', 'title', 'text', 'cta', 'articleId', 'placements', 'startAt', 'endAt']);
+    const b = objOpt(raw, p, ['id', 'name', 'type', 'enabled', 'title', 'text', 'cta', 'articleId', 'placements', 'startAt', 'endAt'], ['appearance']);
+    const appearance = Object.hasOwn(b, 'appearance') ? blockAppearanceOf(b.appearance, `${p}.appearance`) : {};
     const type = oneOf(b.type, `${p}.type`, ['message', 'cta', 'featuredStory'] as const);
     const ctaLink = cta(b.cta, `${p}.cta`);
     if (type === 'cta' && !ctaLink) fail(`${p}.cta`, 'a call-to-action block needs a button');
     const articleId = typeof b.articleId === 'string' && (b.articleId === '' || ARTICLE_ID.test(b.articleId)) ? b.articleId : fail(`${p}.articleId`, 'must be an article id or empty');
     if (type === 'featuredStory' && !articleId) fail(`${p}.articleId`, 'choose the featured article');
     const placements = arr(b.placements, `${p}.placements`, BLOCK_PLACEMENTS.length).map((x, j) => oneOf(x, `${p}.placements[${j}]`, BLOCK_PLACEMENTS));
-    return { id: id(b.id, `${p}.id`), name: text(b.name, `${p}.name`, 80, true), type, enabled: bool(b.enabled, `${p}.enabled`), title: text(b.title, `${p}.title`, 120, type !== 'featuredStory'), text: text(b.text, `${p}.text`, 500), cta: type === 'cta' ? ctaLink : null, articleId: type === 'featuredStory' ? articleId : '', placements: [...new Set(placements)], ...windowed(b, p) };
+    return { id: id(b.id, `${p}.id`), name: text(b.name, `${p}.name`, 80, true), type, enabled: bool(b.enabled, `${p}.enabled`), title: text(b.title, `${p}.title`, 120, type !== 'featuredStory'), text: text(b.text, `${p}.text`, 500), cta: type === 'cta' ? ctaLink : null, articleId: type === 'featuredStory' ? articleId : '', placements: [...new Set(placements)], ...windowed(b, p), ...(Object.keys(appearance).length ? { appearance } : {}) };
   }), 'blocks.items') };
 }
 

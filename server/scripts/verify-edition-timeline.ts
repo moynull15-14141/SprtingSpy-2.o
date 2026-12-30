@@ -24,9 +24,9 @@ import {
   timelineEligibleWhere, timelineMonthWhere, timelineOrder, timelinePickWhere,
   timelineTrackKey, timelineTrackWhere, timelineMonthRange,
 } from '../services/public/entitySelection';
-import { cardFieldsFor, headerFieldsFor, gridFieldsFor, mobileFieldsFor, containerFieldsFor } from '../../src/lib/siteExperience/applicability';
+import { cardFieldsFor, headerFieldsFor, gridFieldsFor, mobileFieldsFor, tabletFieldsFor, containerFieldsFor } from '../../src/lib/siteExperience/applicability';
 import {
-  EDITION_TIMINGS, SELECTION_TYPES, TIMELINE_CARD_FIELDS, TIMELINE_SELECTION_FIELDS,
+  EDITION_TIMINGS, MOBILE_FIELDS, SELECTION_TYPES, TIMELINE_CARD_FIELDS, TIMELINE_SELECTION_FIELDS,
   type TimelineSelection,
 } from '../../src/lib/siteExperience/types';
 import { DEFAULT_VIEW_ALL, resolveViewAll } from '../../src/lib/siteExperience/header';
@@ -110,7 +110,12 @@ function main() {
     ['showVenue', 'showPurse', 'showDates'].every((f) => (cardFieldsFor('upcomingEditions') as readonly string[]).includes(f))
     && !(cardFieldsFor('upcomingEditions') as readonly string[]).includes('showExcerpt'));
   t('the timeline carries the grid group', gridFieldsFor('editionTimeline').length === 2);
-  t('the timeline carries the full mobile group', mobileFieldsFor('editionTimeline').length === 9);
+  /* SS-DEV-04X-P02 §2 widened the responsive group, so this compares with the
+     shared list rather than a fixed count, and checks the tablet group is the
+     same set — the two breakpoints must never drift apart. */
+  t('the timeline carries the full responsive group at both breakpoints',
+    same([...mobileFieldsFor('editionTimeline')], [...MOBILE_FIELDS])
+    && same([...tabletFieldsFor('editionTimeline')], [...MOBILE_FIELDS]));
   t('a card field the timeline does not accept is rejected',
     (err(doc(timeline({ cards: { showExcerpt: true } }))) ?? '').includes('cards'));
   t('the archive call to action defaults to /events/', DEFAULT_VIEW_ALL.editionTimeline?.href === '/events/');

@@ -10,7 +10,7 @@
  * Editorial masthead byte for byte.
  */
 
-import type { FooterAppearance, HeaderAppearance } from './types';
+import type { BlockAppearance, FooterAppearance, HeaderAppearance } from './types';
 
 export const hasHeaderAppearance = (a?: HeaderAppearance | null): boolean => !!a && Object.keys(a).length > 0;
 
@@ -104,5 +104,66 @@ export function footerVariables(a?: FooterAppearance | null): Record<string, str
   if (a.textColor) out['--ss-footer-ink-custom'] = a.textColor;
   if (a.accentColor) out['--ss-footer-accent-custom'] = a.accentColor;
   if (a.borderColor) out['--ss-footer-border-custom'] = a.borderColor;
+  return out;
+}
+
+/* ── SS-DEV-04X-P02 §7: a global block's dress ───────────────────────────── */
+
+/**
+ * The block's own appearance with the placement's override applied over it.
+ *
+ * **Precedence: the placement wins, field by field.** A block carries one
+ * dress for everywhere it appears; a homepage placement may differ from it for
+ * that placement alone, and nothing it leaves unset is changed. `mobile` is
+ * merged the same way, so a placement can override a phone padding without
+ * discarding the block's phone alignment.
+ */
+export function resolveBlockAppearance(
+  block?: BlockAppearance | null,
+  placement?: BlockAppearance | null,
+): BlockAppearance | undefined {
+  const b = block ?? {};
+  const p = placement ?? {};
+  const mobile = { ...(b.mobile ?? {}), ...(p.mobile ?? {}) };
+  const merged: BlockAppearance = { ...b, ...p, ...(Object.keys(mobile).length ? { mobile } : {}) };
+  if (!Object.keys(b).length && !Object.keys(p).length) return undefined;
+  return merged;
+}
+
+export function blockAttributes(a?: BlockAppearance | null): Record<string, string | undefined> {
+  if (!a) return {};
+  const m = a.mobile ?? {};
+  return {
+    'data-block-surface': a.surface,
+    'data-block-custom': a.surfaceColor ? 'set' : undefined,
+    'data-block-ink': a.textColor ? 'custom' : undefined,
+    'data-block-accent': a.accentColor ? 'custom' : undefined,
+    'data-block-border': a.border,
+    'data-block-border-color': a.borderColor ? 'custom' : undefined,
+    'data-block-padding': a.padding,
+    'data-block-radius': a.radius,
+    'data-block-shadow': a.shadow,
+    'data-block-align': a.align,
+    'data-block-measure': a.measure,
+    'data-block-title-size': a.titleSize,
+    'data-block-title-weight': a.titleWeight,
+    'data-block-body-size': a.bodySize,
+    'data-block-line-height': a.lineHeight,
+    'data-cta-style': a.ctaStyle,
+    'data-cta-size': a.ctaSize,
+    'data-mobile-block-padding': m.padding,
+    'data-mobile-block-align': m.align,
+    'data-mobile-block-title-size': m.titleSize,
+    'data-mobile-block-body-size': m.bodySize,
+  };
+}
+
+export function blockVariables(a?: BlockAppearance | null): Record<string, string> {
+  if (!a) return {};
+  const out: Record<string, string> = {};
+  if (a.surfaceColor) out['--ss-block-surface-custom'] = a.surfaceColor;
+  if (a.textColor) out['--ss-block-ink-custom'] = a.textColor;
+  if (a.accentColor) out['--ss-block-accent-custom'] = a.accentColor;
+  if (a.borderColor) out['--ss-block-border-custom'] = a.borderColor;
   return out;
 }

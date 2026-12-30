@@ -121,7 +121,8 @@ export function HomepageSection({ section, firstHeading = false, atTop = false, 
       // presentation fields, not the block's, so an unconfigured block section
       // still renders the block exactly as before.
       const s = section.section;
-      const block = <GlobalBlock block={section.block} presentation={s.presentation} eyebrow={s.eyebrow} />;
+      /* SS-DEV-04X-P02 §7: this placement's override of the block's dress. */
+      const block = <GlobalBlock block={section.block} presentation={s.presentation} eyebrow={s.eyebrow} appearance={s.appearance} />;
       if (!hasContainer(s.container) && !hasMobile(s.mobile)) return block;
       return (
         <SectionShell id={s.id} container={s.container} tablet={s.tablet} mobile={s.mobile} background={section.background} label={section.block.name}>

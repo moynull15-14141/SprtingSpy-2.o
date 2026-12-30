@@ -712,7 +712,10 @@ export type HomeSection =
   | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string; selection?: SportSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; tablet?: SectionResponsive; mobile?: SectionMobile })
   | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number; selection?: EditionSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; tablet?: SectionResponsive; mobile?: SectionMobile })
   | (SectionBase & { type: 'editionTimeline'; eyebrow: string; title: string; count: number; selection?: TimelineSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; tablet?: SectionResponsive; mobile?: SectionMobile })
-  | (SectionBase & { type: 'block'; blockId: string; eyebrow?: string; presentation?: (typeof CARD_PRESENTATIONS)[number]; container?: SectionContainer; tablet?: SectionResponsive; mobile?: SectionMobile })
+  /* SS-DEV-04X-P02 §7: `appearance` is the PLACEMENT's override of the
+     block's own dress — it wins field by field over `GlobalBlock.appearance`,
+     and applies to this placement alone. */
+  | (SectionBase & { type: 'block'; blockId: string; eyebrow?: string; presentation?: (typeof CARD_PRESENTATIONS)[number]; appearance?: BlockAppearance; container?: SectionContainer; tablet?: SectionResponsive; mobile?: SectionMobile })
   | (SectionBase & { type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE'; container?: SectionContainer; tablet?: SectionResponsive; mobile?: SectionMobile });
 
 export type HomeSectionType = HomeSection['type'];
@@ -896,9 +899,61 @@ export interface GlobalBlock {
   cta: CtaLink | null; // cta blocks
   articleId: string; // featuredStory blocks
   placements: BlockPlacement[];
+  /** SS-DEV-04X-P02 §7: the block's own dress, wherever it is placed. */
+  appearance?: BlockAppearance;
   startAt: string | null;
   endAt: string | null;
 }
+/*
+ * ── SS-DEV-04X-P02 §7: global block appearance ───────────────────────────
+ *
+ * A reusable dress for one block, rendered by the Phase 01 design engine: the
+ * same closed vocabularies, the same validated colours, the same `data-*`
+ * contract. It applies to the block wherever it is placed. A homepage
+ * placement may override any of these fields for its own placement only, and
+ * the PLACEMENT WINS field by field — see `BlockSection.appearance`.
+ *
+ * Every field is optional, so a blocks document saved before them renders the
+ * amber panel, and the Signature Editorial statement, byte for byte.
+ */
+export const BLOCK_SURFACES = ['surface', 'sunken', 'inverse', 'accent', 'transparent'] as const;
+export const CTA_STYLES = ['link', 'button', 'outline'] as const;
+export const CTA_SIZES = ['sm', 'md', 'lg'] as const;
+
+export interface BlockResponsive {
+  padding?: (typeof CARD_PADDINGS)[number];
+  align?: (typeof CONTAINER_ALIGNMENTS)[number];
+  titleSize?: (typeof TEXT_SIZES)[number];
+  bodySize?: (typeof TEXT_SIZES)[number];
+}
+export const BLOCK_RESPONSIVE_FIELDS = ['padding', 'align', 'titleSize', 'bodySize'] as const;
+
+export interface BlockAppearance {
+  surface?: (typeof BLOCK_SURFACES)[number];
+  surfaceColor?: string;
+  textColor?: string;
+  accentColor?: string;
+  borderColor?: string;
+  titleSize?: (typeof TEXT_SIZES)[number];
+  titleWeight?: (typeof TEXT_WEIGHTS)[number];
+  bodySize?: (typeof TEXT_SIZES)[number];
+  lineHeight?: (typeof LINE_HEIGHTS)[number];
+  align?: (typeof CONTAINER_ALIGNMENTS)[number];
+  measure?: (typeof TEXT_MEASURES)[number];
+  padding?: (typeof CARD_PADDINGS)[number];
+  border?: (typeof CARD_BORDERS)[number];
+  radius?: (typeof CARD_RADII)[number];
+  shadow?: (typeof CARD_SHADOWS)[number];
+  ctaStyle?: (typeof CTA_STYLES)[number];
+  ctaSize?: (typeof CTA_SIZES)[number];
+  mobile?: BlockResponsive;
+}
+export const BLOCK_APPEARANCE_FIELDS = [
+  'surface', 'surfaceColor', 'textColor', 'accentColor', 'borderColor',
+  'titleSize', 'titleWeight', 'bodySize', 'lineHeight', 'align', 'measure',
+  'padding', 'border', 'radius', 'shadow', 'ctaStyle', 'ctaSize', 'mobile',
+] as const;
+
 export interface BlocksConfig { items: GlobalBlock[] }
 
 export interface SiteExperienceDocs {

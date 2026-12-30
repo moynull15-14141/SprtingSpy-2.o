@@ -26,6 +26,7 @@ import { SectionAppearanceToolbar, useAppearanceClipboard } from './SectionAppea
 import { GlobalBlockPreview } from './GlobalBlockPreview';
 import { HeaderAppearanceEditor } from './HeaderAppearanceEditor';
 import { FooterAppearanceEditor } from './FooterAppearanceEditor';
+import { BlockAppearanceEditor } from './BlockAppearanceEditor';
 import { useCustomPresets } from './useCustomPresets';
 import { duplicateSection } from '../../../lib/siteExperience/appearance';
 import { useHomepagePreview } from './SectionPreview';
@@ -132,6 +133,10 @@ function SectionFields({ s, set, blocks, document, unsaved }: { s: HomeSection; 
           <Text label="Eyebrow (optional)" value={s.eyebrow ?? ''} max={80} onChange={(v) => { const { eyebrow: _drop, ...rest } = s; set(v ? { ...rest, eyebrow: v } : rest); }} />
         </div>
         <p className="text-[11px] text-stone-500 dark:text-stone-400">The Signature Editorial statement sets the block’s heading in the display serif over hairline rules, with the eyebrow above it. The block’s wording is edited in Global Blocks.</p>
+        {/* SS-DEV-04X-P02 §7: this placement's override of the block's dress. */}
+        <BlockAppearanceEditor scope="placement" value={s.appearance} hasCta={blocks.find((b) => b.id === s.blockId)?.type === 'cta'}
+          inherited={blocks.find((b) => b.id === s.blockId)?.appearance}
+          onChange={(appearance) => { const { appearance: _drop, ...rest } = s; set(appearance ? { ...rest, appearance } : rest); }} />
       </div>
     );
     case 'adSlot': return (
@@ -446,6 +451,11 @@ export function BlocksEditor({ value, onChange }: { value: BlocksConfig; onChang
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <DateTimeField label="Start (empty = now)" value={b.startAt} onChange={(startAt) => setAt(i, { startAt })} />
             <DateTimeField label="End (empty = no end)" value={b.endAt} onChange={(endAt) => setAt(i, { endAt })} />
+          </div>
+          {/* SS-DEV-04X-P02 §7: the block's own dress, wherever it is placed. */}
+          <div className="mt-3">
+            <BlockAppearanceEditor scope="block" value={b.appearance} hasCta={b.type === 'cta'}
+              onChange={(appearance) => setAt(i, { appearance })} />
           </div>
           {/* SS-DEV-04X-P02 §3: the block as the public components render it. */}
           <GlobalBlockPreview block={b} />

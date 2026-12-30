@@ -84,3 +84,132 @@
   gap: 0.75rem;
   width: 100%;
 }
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * SS-DEV-04X-P02 §7 — the configurable dress, for BOTH presentations.
+ *
+ * `.dress` is carried by the classic panel and the editorial statement alike,
+ * so one set of rules answers for both. Closed vocabularies arrive as `data-*`
+ * attributes and validated colours as custom properties; with nothing
+ * configured not one rule below matches, and the amber panel and the editorial
+ * statement render byte for byte as they did.
+ *
+ * A surface re-points the same token contract :root declares, so the block's
+ * own descendants — including an ArticleCard inside a featured-story block —
+ * keep resolving var(--ss-ink) against the surface they are actually painted
+ * on. That is the SS-DEV-04X-P01 correction, applied here.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+.dress[data-block-surface] { --ss-surface-local: var(--ss-surface); }
+.dress[data-block-surface='surface'] { background: #ffffff; --ss-surface-local: #ffffff; }
+.dress[data-block-surface='sunken'] { background: #fafaf9; --ss-surface-local: #fafaf9; }
+.dress[data-block-surface='accent'] { background: #fffbeb; --ss-surface-local: #fffbeb; }
+.dress[data-block-surface='transparent'] { background: transparent; }
+.dress[data-block-surface='inverse'] {
+  background: #1c1917;
+  --ss-surface-local: #1c1917;
+  --ss-ink: #f5f5f4;
+  --ss-ink-strong: #ffffff;
+  --ss-ink-soft: #d6d3d1;
+  --ss-ink-muted: #a8a29e;
+  --ss-line: #44403c;
+  --ss-line-strong: #57534e;
+  --ss-accent: #fbbf24;
+  --ss-surface: #1c1917;
+  --ss-surface-raised: #292524;
+  color: #f5f5f4;
+}
+:global(.dark) .dress[data-block-surface='surface'] { background: #121417; --ss-surface-local: #121417; }
+:global(.dark) .dress[data-block-surface='sunken'] { background: #0c0a09; --ss-surface-local: #0c0a09; }
+:global(.dark) .dress[data-block-surface='accent'] { background: #2b1d06; --ss-surface-local: #2b1d06; }
+
+.dress[data-block-custom='set'] { background: var(--ss-block-surface-custom); --ss-surface-local: var(--ss-block-surface-custom); }
+.dress[data-block-ink='custom'] {
+  color: var(--ss-block-ink-custom);
+  --ss-ink: var(--ss-block-ink-custom);
+  --ss-ink-strong: var(--ss-block-ink-custom);
+  --ss-ink-soft: color-mix(in srgb, var(--ss-block-ink-custom) 84%, var(--ss-surface-local, #808080));
+  --ss-ink-muted: color-mix(in srgb, var(--ss-block-ink-custom) 66%, var(--ss-surface-local, #808080));
+}
+.dress[data-block-accent='custom'] { --ss-accent: var(--ss-block-accent-custom); --ss-accent-strong: var(--ss-block-accent-custom); }
+.dress[data-block-border-color='custom'] { border-color: var(--ss-block-border-custom); --ss-line-strong: var(--ss-block-border-custom); }
+
+/* ── Geometry ─────────────────────────────────────────────────────────── */
+.dress[data-block-padding='compact'] { padding: 0.875rem; }
+.dress[data-block-padding='normal'] { padding: 1.5rem; }
+.dress[data-block-padding='spacious'] { padding: 2.5rem; }
+.dress[data-block-border='none'] { border-width: 0; }
+.dress[data-block-border='hairline'] { border-width: 1px; border-style: solid; }
+.dress[data-block-border='standard'] { border-width: 2px; border-style: solid; }
+.dress[data-block-radius='none'] { border-radius: 0; }
+.dress[data-block-radius='sm'] { border-radius: 0.375rem; }
+.dress[data-block-radius='md'] { border-radius: 0.75rem; }
+.dress[data-block-radius='lg'] { border-radius: 1.25rem; }
+.dress[data-block-shadow='none'] { box-shadow: none; }
+.dress[data-block-shadow='sm'] { box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
+.dress[data-block-shadow='md'] { box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.25); }
+.dress[data-block-align='left'] { text-align: left; align-items: flex-start; }
+.dress[data-block-align='center'] { text-align: center; align-items: center; margin-inline: auto; }
+.dress[data-block-measure='narrow'] { max-width: 42ch; }
+.dress[data-block-measure='normal'] { max-width: 60ch; }
+.dress[data-block-measure='wide'] { max-width: 78ch; }
+.dress[data-block-measure='full'] { max-width: none; }
+
+/* ── Typography. The two presentations use different elements for the same
+      roles, so each role is addressed by both. ──────────────────────────── */
+.dress[data-block-title-size='xs'] .heading, .dress[data-block-title-size='xs'] h2 { font-size: 0.875rem; }
+.dress[data-block-title-size='sm'] .heading, .dress[data-block-title-size='sm'] h2 { font-size: 1.0625rem; }
+.dress[data-block-title-size='md'] .heading, .dress[data-block-title-size='md'] h2 { font-size: 1.375rem; }
+.dress[data-block-title-size='lg'] .heading, .dress[data-block-title-size='lg'] h2 { font-size: 1.75rem; }
+.dress[data-block-title-size='xl'] .heading, .dress[data-block-title-size='xl'] h2 { font-size: 2.125rem; }
+.dress[data-block-title-weight='normal'] .heading, .dress[data-block-title-weight='normal'] h2 { font-weight: 400; }
+.dress[data-block-title-weight='medium'] .heading, .dress[data-block-title-weight='medium'] h2 { font-weight: 500; }
+.dress[data-block-title-weight='semibold'] .heading, .dress[data-block-title-weight='semibold'] h2 { font-weight: 600; }
+.dress[data-block-title-weight='bold'] .heading, .dress[data-block-title-weight='bold'] h2 { font-weight: 700; }
+.dress[data-block-body-size='xs'] .text, .dress[data-block-body-size='xs'] p { font-size: 0.75rem; }
+.dress[data-block-body-size='sm'] .text, .dress[data-block-body-size='sm'] p { font-size: 0.875rem; }
+.dress[data-block-body-size='md'] .text, .dress[data-block-body-size='md'] p { font-size: 1rem; }
+.dress[data-block-body-size='lg'] .text, .dress[data-block-body-size='lg'] p { font-size: 1.125rem; }
+.dress[data-block-body-size='xl'] .text, .dress[data-block-body-size='xl'] p { font-size: 1.25rem; }
+.dress[data-block-line-height='tight'] .text, .dress[data-block-line-height='tight'] p { line-height: 1.25; }
+.dress[data-block-line-height='snug'] .text, .dress[data-block-line-height='snug'] p { line-height: 1.4; }
+.dress[data-block-line-height='normal'] .text, .dress[data-block-line-height='normal'] p { line-height: 1.6; }
+.dress[data-block-line-height='relaxed'] .text, .dress[data-block-line-height='relaxed'] p { line-height: 1.8; }
+
+/* ── The call to action ───────────────────────────────────────────────── */
+.dress[data-cta-style='link'] [data-block-cta] {
+  background: transparent; color: var(--ss-ink); border: 0;
+  border-bottom: 2px solid var(--ss-accent); border-radius: 0; padding: 0 0 0.1875rem;
+}
+.dress[data-cta-style='button'] [data-block-cta] {
+  background: var(--ss-accent); color: #ffffff; border: 0; border-radius: 0.5rem;
+}
+.dress[data-cta-style='outline'] [data-block-cta] {
+  background: transparent; color: var(--ss-ink);
+  border: 1px solid var(--ss-accent); border-radius: 0.5rem;
+}
+.dress[data-cta-size='sm'] [data-block-cta] { font-size: 0.75rem; padding-inline: 0.75rem; padding-block: 0.375rem; }
+.dress[data-cta-size='md'] [data-block-cta] { font-size: 0.875rem; padding-inline: 1rem; padding-block: 0.5rem; }
+.dress[data-cta-size='lg'] [data-block-cta] { font-size: 1rem; padding-inline: 1.5rem; padding-block: 0.75rem; }
+.dress[data-cta-style='link'][data-cta-size='sm'] [data-block-cta],
+.dress[data-cta-style='link'][data-cta-size='md'] [data-block-cta],
+.dress[data-cta-style='link'][data-cta-size='lg'] [data-block-cta] { padding-inline: 0; padding-block: 0 0.1875rem; }
+
+/* ── Phone overrides, below the small breakpoint only ─────────────────── */
+@media (max-width: 639px) {
+  .dress[data-mobile-block-padding='compact'] { padding: 0.75rem; }
+  .dress[data-mobile-block-padding='normal'] { padding: 1.25rem; }
+  .dress[data-mobile-block-padding='spacious'] { padding: 2rem; }
+  .dress[data-mobile-block-align='left'] { text-align: left; align-items: flex-start; }
+  .dress[data-mobile-block-align='center'] { text-align: center; align-items: center; }
+  .dress[data-mobile-block-title-size='xs'] .heading, .dress[data-mobile-block-title-size='xs'] h2 { font-size: 0.875rem; }
+  .dress[data-mobile-block-title-size='sm'] .heading, .dress[data-mobile-block-title-size='sm'] h2 { font-size: 1.0625rem; }
+  .dress[data-mobile-block-title-size='md'] .heading, .dress[data-mobile-block-title-size='md'] h2 { font-size: 1.375rem; }
+  .dress[data-mobile-block-title-size='lg'] .heading, .dress[data-mobile-block-title-size='lg'] h2 { font-size: 1.75rem; }
+  .dress[data-mobile-block-title-size='xl'] .heading, .dress[data-mobile-block-title-size='xl'] h2 { font-size: 2.125rem; }
+  .dress[data-mobile-block-body-size='xs'] .text, .dress[data-mobile-block-body-size='xs'] p { font-size: 0.75rem; }
+  .dress[data-mobile-block-body-size='sm'] .text, .dress[data-mobile-block-body-size='sm'] p { font-size: 0.875rem; }
+  .dress[data-mobile-block-body-size='md'] .text, .dress[data-mobile-block-body-size='md'] p { font-size: 1rem; }
+  .dress[data-mobile-block-body-size='lg'] .text, .dress[data-mobile-block-body-size='lg'] p { font-size: 1.125rem; }
+  .dress[data-mobile-block-body-size='xl'] .text, .dress[data-mobile-block-body-size='xl'] p { font-size: 1.25rem; }
+}

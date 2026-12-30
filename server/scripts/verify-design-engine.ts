@@ -12,14 +12,15 @@
  */
 import { checkDocument, validateCustomPresets, ConfigError } from '../../src/lib/siteExperience/validate';
 import {
-  announcementVariables, footerAttributes, footerVariables, headerAttributes, headerVariables,
+  announcementVariables, blockAttributes, blockVariables, footerAttributes, footerVariables,
+  headerAttributes, headerVariables, resolveBlockAppearance,
 } from '../../src/lib/siteExperience/headerAppearance';
 import {
   appearanceDiff, appearanceSize, applyAppearance, clearAllAppearance, clearAppearanceField,
   clearAppearanceGroup, duplicateSection, extractAppearance, hasAppearance, narrowAppearance,
 } from '../../src/lib/siteExperience/appearance';
 import { SECTION_PRESETS, applyPreset, clearAppearance, presetFor } from '../../src/lib/siteExperience/presets';
-import { cardFieldsFor, headerFieldsFor, containerFieldsFor, mobileFieldsFor, tabletFieldsFor } from '../../src/lib/siteExperience/applicability';
+import { cardFieldsFor, headerFieldsFor, containerFieldsFor, gridFieldsFor, mobileFieldsFor, tabletFieldsFor } from '../../src/lib/siteExperience/applicability';
 import { contrastRatio, judgeContrast, readableInk, SURFACE_COLORS, AA_NORMAL } from '../../src/lib/siteExperience/contrast';
 import {
   CARD_SURFACES, CARD_PADDINGS, CARD_BORDERS, CARD_RADII, CARD_SHADOWS, CARD_GAPS,
@@ -28,8 +29,9 @@ import {
   HEADER_SURFACES, HEADER_HEIGHTS, HEADER_PADDINGS, BRAND_SIZES, NAV_SIZES, NAV_SPACINGS, NAV_CASES,
   NAV_ACTIVE_STYLES, NAV_HOVER_STYLES, HEADER_DIVIDERS, DROPDOWN_SURFACES,
   FOOTER_SURFACES, FOOTER_COLUMN_COUNTS, FOOTER_GAPS, SOCIAL_SIZES, SOCIAL_STYLES,
+  BLOCK_SURFACES, CTA_STYLES, CTA_SIZES, CONTAINER_ALIGNMENTS,
 } from '../../src/lib/siteExperience/types';
-import type { HomeSection, HomepageConfig } from '../../src/lib/siteExperience/types';
+import type { HomeSection, HomeSectionType, HomepageConfig } from '../../src/lib/siteExperience/types';
 
 let passed = 0, failed = 0;
 const pass = (l: string) => { passed++; console.log(`PASS ${l}`); };
@@ -442,6 +444,95 @@ for (const [role, pair] of Object.entries(SURFACE_COLORS)) {
   const fattrs = footerAttributes({ columns: 3, mobile: { columns: 2 } });
   check(fattrs['data-footer-columns'] === '3' && fattrs['data-mobile-columns'] === '2',
     'a footer column count reaches the stylesheet as a string attribute');
+}
+
+// ── 13. SS-DEV-04X-P02 §7: the global block dress and its precedence ──────
+{
+  const blocksDoc = (appearance?: object) => checkDocument('blocks', {
+    items: [{ id: 'b1', name: 'B', type: 'cta', enabled: true, title: 'T', text: '', cta: { label: 'Go', href: '/' }, articleId: '', placements: ['homepage'], startAt: null, endAt: null, ...(appearance ? { appearance } : {}) }],
+  });
+  const placement = (appearance?: object) => ok([{ id: 'blk', type: 'block', enabled: true, blockId: 'b1', ...(appearance ? { appearance } : {}) } as HomeSection]);
+
+  check(blocksDoc().ok && !('appearance' in ((blocksDoc().value as { items: object[] }).items[0])),
+    'a block saved before these controls gains no appearance key');
+  check(blocksDoc({}).ok && !('appearance' in ((blocksDoc({}).value as { items: object[] }).items[0])),
+    'an empty block appearance is stored as nothing at all');
+  check(placement().ok && !('appearance' in ((placement().value as HomepageConfig).sections[0] as object)),
+    'a block placement saved before these controls gains no appearance key');
+
+  const vocab: [string, readonly string[]][] = [
+    ['surface', BLOCK_SURFACES], ['padding', CARD_PADDINGS], ['border', CARD_BORDERS], ['radius', CARD_RADII],
+    ['shadow', CARD_SHADOWS], ['align', CONTAINER_ALIGNMENTS], ['measure', TEXT_MEASURES],
+    ['titleSize', TEXT_SIZES], ['titleWeight', TEXT_WEIGHTS], ['bodySize', TEXT_SIZES], ['lineHeight', LINE_HEIGHTS],
+    ['ctaStyle', CTA_STYLES], ['ctaSize', CTA_SIZES],
+  ];
+  let allOk = true;
+  for (const [field, values] of vocab) for (const v of values) {
+    if (!blocksDoc({ [field]: v }).ok) { allOk = false; console.log(`   block ${field}=${v} rejected: ${blocksDoc({ [field]: v }).error}`); }
+    if (!placement({ [field]: v }).ok) { allOk = false; console.log(`   placement ${field}=${v} rejected: ${placement({ [field]: v }).error}`); }
+  }
+  check(allOk, 'every value of every block vocabulary is accepted in both scopes');
+  for (const [field] of vocab) {
+    check(!blocksDoc({ [field]: 'nonsense' }).ok, `a block rejects a nonsense ${field}`);
+    check(!placement({ [field]: 'nonsense' }).ok, `a placement rejects a nonsense ${field}`);
+  }
+  check(!blocksDoc({ nonsense: 1 }).ok && !placement({ nonsense: 1 }).ok, 'both scopes reject an unknown field');
+  check(blocksDoc({ surfaceColor: '#1C1917', textColor: '#ffffff' }).ok, 'a block takes validated colours');
+  check(!blocksDoc({ surfaceColor: 'teal' }).ok, 'a block rejects a non-hex colour');
+  check(blocksDoc({ mobile: { padding: 'compact', align: 'center' } }).ok, 'a block takes its phone overrides');
+  check(!blocksDoc({ mobile: { surface: 'inverse' } }).ok, 'the block phone group takes only the four responsive controls');
+
+  // Precedence: the placement wins field by field; what it leaves alone stays.
+  const merged = resolveBlockAppearance(
+    { surface: 'inverse', titleSize: 'lg', padding: 'spacious', mobile: { align: 'center', padding: 'compact' } },
+    { surface: 'accent', mobile: { padding: 'normal' } },
+  );
+  check(merged?.surface === 'accent', 'the placement wins where both set the same control', String(merged?.surface));
+  check(merged?.titleSize === 'lg' && merged?.padding === 'spacious', 'what the placement leaves unset keeps the block’s own value');
+  check(merged?.mobile?.padding === 'normal' && merged?.mobile?.align === 'center',
+    'the phone group is merged the same way, control by control', JSON.stringify(merged?.mobile));
+  check(resolveBlockAppearance(undefined, undefined) === undefined, 'two unconfigured scopes resolve to no dress at all');
+  check(resolveBlockAppearance({ surface: 'inverse' }, undefined)?.surface === 'inverse',
+    'a block with no placement override keeps its own dress');
+
+  check(Object.keys(blockAttributes(undefined)).length === 0, 'an unconfigured block emits no attribute');
+  const ba = blockAttributes({ surface: 'inverse', textColor: '#ffffff', border: 'hairline', borderColor: '#ffffff' });
+  check(ba['data-block-surface'] === 'inverse' && ba['data-block-ink'] === 'custom'
+    && ba['data-block-border'] === 'hairline' && ba['data-block-border-color'] === 'custom',
+    'a border step and a border colour are separate attributes, so neither hides the other');
+  check(blockVariables({ accentColor: '#fbbf24' })['--ss-block-accent-custom'] === '#fbbf24',
+    'a validated block colour reaches the stylesheet as a custom property');
+}
+
+// ── 14. §7: the four listed section types offer their presentation controls ─
+{
+  const expect: [HomeSectionType, string[]][] = [
+    ['sportsGrid', ['showTagline', 'showEventCount', 'showArticleCount', 'surface', 'padding', 'radius', 'titleSize', 'metaLayout']],
+    ['editionTimeline', ['showImage', 'aspect', 'showVenue', 'showPurse', 'showDates', 'surface', 'padding', 'titleSize']],
+    ['upcomingEditions', ['showVenue', 'showPurse', 'showDates', 'surface', 'padding', 'titleSize']],
+    ['featuredEvents', ['variant', 'aspect', 'showImage', 'showDescription', 'showVenue', 'surface', 'padding', 'titleSize']],
+  ];
+  for (const [type, fields] of expect) {
+    const have = cardFieldsFor(type) as readonly string[];
+    const missing = fields.filter((f) => !have.includes(f));
+    check(missing.length === 0, `${type} offers its full card presentation set`, missing.join(','));
+    check((containerFieldsFor(type) as readonly string[]).includes('background'), `${type} takes a container surface`);
+    check((mobileFieldsFor(type) as readonly string[]).length > 0 && (tabletFieldsFor(type) as readonly string[]).length > 0,
+      `${type} takes both breakpoint groups`);
+  }
+  // The advertisement container frames the slot and reaches nothing inside it,
+  // and nothing about delivery is configurable from the document at all.
+  const ad = containerFieldsFor('adSlot') as readonly string[];
+  check(ad.includes('width') && ad.includes('spaceAbove') && ad.includes('border') && ad.includes('radius') && ad.includes('shadow'),
+    'an advertisement placement takes a frame');
+  check(!ad.includes('measure') && (cardFieldsFor('adSlot') as readonly string[]).length === 0
+    && (gridFieldsFor('adSlot') as readonly string[]).length === 0 && (headerFieldsFor('adSlot') as readonly string[]).length === 0,
+    'no advertisement control reaches inside the slot');
+  const adDoc = ok([{ id: 'ad', type: 'adSlot', enabled: true, slot: 'HOMEPAGE_TOP', container: { width: 'wide' } } as HomeSection]);
+  check(adDoc.ok, 'an advertisement frame validates');
+  check(JSON.stringify(adDoc.value).includes('"slot":"HOMEPAGE_TOP"')
+    && !JSON.stringify(adDoc.value).includes('provider') && !JSON.stringify(adDoc.value).includes('consent'),
+    'the document carries the placement only — never provider, delivery or tracking');
 }
 
 console.log(`\n${failed === 0 ? 'ALL PASS' : 'FAILURES'}  PASS=${passed} FAIL=${failed}`);

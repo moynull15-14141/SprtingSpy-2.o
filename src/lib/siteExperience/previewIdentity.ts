@@ -13,7 +13,9 @@ import type { HomepageConfig, HomeSection } from './types';
 
 /** Media ids a section references, in either role: a new one needs resolving. */
 export const mediaIdsOf = (s: HomeSection): string[] => [
-  'appearance' in s && s.appearance?.mediaId,
+  // SS-DEV-04X-P02 §7: a global block placement also has an `appearance`, and
+  // it holds no media, so the key is read for a media id rather than assumed.
+  'appearance' in s ? (s.appearance as { mediaId?: string } | undefined)?.mediaId : undefined,
   'container' in s && s.container?.background?.mediaId,
 ].filter((x): x is string => typeof x === 'string' && x.length > 0);
 
