@@ -412,9 +412,21 @@ try {
 
   // ── 9. Nothing outside the homepage changed ────────────────────────────
   const eventsPageAfter = await (await fetch(`${base}/events/`)).text();
-  /* Nonces and React's streaming boundary ids differ between two renders of the
-     same page; neither is visual. */
-  const normalise = (h: string) => h.replace(/[A-Za-z0-9+/]{22}==/g, '').replace(/B:\d+|P:\d+|"\$?[A-Za-z]\d+"/g, '');
+  /* Two renders of the SAME page differ in ways that are not visual: the
+     nonce, React's streaming boundary ids, the flight payload's row labels and
+     row order, and the order React happens to emit the head's own elements in.
+     So the comparison is of the body markup plus the head's elements as a
+     SORTED set — every stylesheet, style block, title and meta tag must still
+     be there, in any order. */
+  const headTags = (h: string) => {
+    const head = h.slice(h.indexOf('<head'), h.indexOf('</head>'));
+    return (head.match(/<(?:link|meta|title|style)\b[^>]*>(?:[\s\S]*?<\/(?:title|style)>)?/g) ?? []).sort().join('\n');
+  };
+  const body = (h: string) => h.slice(h.indexOf('<body'));
+  const normalise = (h: string) => `${headTags(h)}\n@@BODY@@\n${body(h)}`
+    .replace(/<script[^>]*>self\.__next_f\.push\([\s\S]*?\)<\/script>/g, '')
+    .replace(/[A-Za-z0-9+/]{22}==/g, '')
+    .replace(/B:\d+|P:\d+|"\$?[A-Za-z]\d+"/g, '');
   const [a, b] = [normalise(eventsPageBefore), normalise(eventsPageAfter)];
   let at = 0; while (at < a.length && a[at] === b[at]) at++;
   check(a === b, 'a page that is not the homepage is unchanged by every homepage configuration in this run',
