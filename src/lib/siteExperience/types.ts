@@ -491,7 +491,7 @@ export const HEADER_SIZES = ['sm', 'md', 'lg'] as const;
 /** Only families with an existing font token; --font-mono is for tabular data and is not offered. */
 export const HEADER_FONTS = ['serif', 'sans', 'display'] as const;
 /** `inherit` follows container.align; the others override it for the header only. */
-export const HEADER_ALIGNMENTS = ['inherit', 'left', 'center'] as const;
+export const HEADER_ALIGNMENTS = ['inherit', 'left', 'center', 'right'] as const;
 export const HEADER_TEXT_ROLES = ['default', 'muted', 'strong'] as const;
 export const HEADER_ACCENT_ROLES = ['amber', 'neutral'] as const;
 /**

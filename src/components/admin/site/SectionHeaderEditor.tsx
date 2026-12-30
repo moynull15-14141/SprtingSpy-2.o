@@ -35,7 +35,7 @@ const opts = <T extends string>(values: readonly T[], labels: Record<T, string>,
 const LAYOUT_OPTIONS = opts(HEADER_LAYOUTS, { classic: 'Classic', accent: 'Accent rule', centered: 'Centred', minimal: 'Minimal' }, 'Default (classic)');
 const SIZE_OPTIONS = opts(HEADER_SIZES, { sm: 'Small', md: 'Medium', lg: 'Large' }, 'Default');
 const FONT_OPTIONS = opts(HEADER_FONTS, { serif: 'Serif (Newsreader)', sans: 'Sans (Plus Jakarta Sans)', display: 'Display (Cinzel)' }, 'Default (serif)');
-const ALIGN_OPTIONS = opts(HEADER_ALIGNMENTS, { inherit: 'Follow the section', left: 'Left', center: 'Centred' }, 'Default (follow the section)');
+const ALIGN_OPTIONS = opts(HEADER_ALIGNMENTS, { inherit: 'Follow the section', left: 'Left', center: 'Centred', right: 'Right' }, 'Default (follow the section)');
 const TEXT_ROLE_OPTIONS = opts(HEADER_TEXT_ROLES, { default: 'Default', muted: 'Muted', strong: 'Strong' }, 'Default');
 /*
  * SS-DEV-04X-P01 — one colour role per element, where there used to be a single

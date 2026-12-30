@@ -30,8 +30,9 @@ import {
   HEADER_SURFACES, HEADER_HEIGHTS, HEADER_PADDINGS, BRAND_SIZES, NAV_SIZES, NAV_SPACINGS, NAV_CASES,
   NAV_ACTIVE_STYLES, NAV_HOVER_STYLES, HEADER_DIVIDERS, DROPDOWN_SURFACES,
   FOOTER_SURFACES, FOOTER_COLUMN_COUNTS, FOOTER_GAPS, SOCIAL_SIZES, SOCIAL_STYLES,
-  BLOCK_SURFACES, CTA_STYLES, CTA_SIZES, CONTAINER_ALIGNMENTS,
+  BLOCK_SURFACES, CTA_STYLES, CTA_SIZES, CONTAINER_ALIGNMENTS, HEADER_ALIGNMENTS,
 } from '../../src/lib/siteExperience/types';
+import { readFileSync } from 'node:fs';
 import type { HomeSection, HomeSectionType, HomepageConfig } from '../../src/lib/siteExperience/types';
 
 let passed = 0, failed = 0;
@@ -632,6 +633,19 @@ for (const [role, pair] of Object.entries(SURFACE_COLORS)) {
     'a card focal point rejects an out-of-range or non-numeric value');
   check(!ok([{ id: 'tiles', type: 'sportsGrid', enabled: true, eyebrow: '', title: 'S', cards: { focalX: 50 } } as HomeSection]).ok,
     'a sport tile rejects a crop control it could not honour');
+
+  // §1 (G11 / C2): the third heading alignment the register asked for, offered
+  // wherever a heading is, validated, and actually dressed by the stylesheet.
+  check((HEADER_ALIGNMENTS as readonly string[]).includes('right'), 'a section heading offers a right alignment');
+  check(ok([articles({ header: { align: 'right' } })]).ok, 'a right-aligned heading validates');
+  check(!ok([articles({ header: { align: 'end' } })]).ok, 'an alignment outside the vocabulary is still refused');
+  {
+    const css = readFileSync('src/components/site/SectionHeader.module.css', 'utf8');
+    check(/\.header\[data-align='right'\][^{]*\{[^}]*text-align: right/.test(css),
+      'the stylesheet ends a right-aligned heading on the right');
+    check(/\.header\[data-align='right'\] \.headGroup \{[^}]*align-items: flex-end/.test(css),
+      'and carries its eyebrow and description with it');
+  }
 }
 
 console.log(`\n${failed === 0 ? 'ALL PASS' : 'FAILURES'}  PASS=${passed} FAIL=${failed}`);

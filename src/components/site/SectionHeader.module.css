@@ -42,6 +42,10 @@
 .header[data-align='center'] { flex-direction: column; align-items: center; text-align: center; }
 .header[data-align='left'] { text-align: left; }
 .header[data-align='center'] .headGroup { align-items: center; }
+/* SS-DEV-04X-P02 §1 (G11 / C2): the third alignment the register asked for.
+   It mirrors 'center' on the cross axis and ends the text on the right. */
+.header[data-align='right'] { flex-direction: column; align-items: flex-end; text-align: right; }
+.header[data-align='right'] .headGroup { align-items: flex-end; }
 
 /* ── Layout variants ───────────────────────────────────────────────────────
  * `classic` is the default and emits no rule. */
