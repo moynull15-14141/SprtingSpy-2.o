@@ -76,6 +76,11 @@ export function cardAppearance(cards?: SectionCards, responsive?: CardResponsive
   if (cards.surfaceColor) vars['--ss-card-surface'] = cards.surfaceColor;
   if (cards.textColor) vars['--ss-card-ink'] = cards.textColor;
   if (cards.borderColor) vars['--ss-card-border'] = cards.borderColor;
+  /* SS-DEV-04X-P02 §9: where the card's crop keeps its subject. Each axis is
+     independent, so setting one leaves the other centred, and a card whose
+     focal point is the default emits nothing. */
+  if (cards.focalX !== undefined) vars['--ss-card-focal-x'] = `${cards.focalX}%`;
+  if (cards.focalY !== undefined) vars['--ss-card-focal-y'] = `${cards.focalY}%`;
 
   return {
     className: styles.card,
@@ -85,6 +90,7 @@ export function cardAppearance(cards?: SectionCards, responsive?: CardResponsive
          readable with nothing else configured. */
       'data-card-tone': cards.surfaceColor ? (readableInk(cards.surfaceColor) === LIGHT_INK ? 'dark' : 'light') : undefined,
       'data-card-ink': cards.textColor ? 'custom' : undefined,
+      'data-card-focal': cards.focalX !== undefined || cards.focalY !== undefined ? 'set' : undefined,
       'data-card-padding': cards.padding,
       'data-card-border': cards.borderColor ? 'custom' : cards.border,
       'data-card-radius': cards.radius,

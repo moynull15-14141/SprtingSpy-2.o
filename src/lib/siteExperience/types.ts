@@ -320,6 +320,13 @@ export interface SectionCards {
   /** Article cards (SS-DEV-04C): the dress, not the contents. Absent = classic. */
   presentation?: (typeof CARD_PRESENTATIONS)[number];
   aspect?: (typeof CARD_ASPECTS)[number];
+  /**
+   * SS-DEV-04X-P02 §9 — where the crop keeps its subject, as a percentage of
+   * the image. Offered only on the card types that actually render an image,
+   * so it is never a control with no effect.
+   */
+  focalX?: number;
+  focalY?: number;
   showImage?: boolean;
   showExcerpt?: boolean;
   showAuthor?: boolean;
@@ -380,10 +387,12 @@ export const META_ALIGNMENTS = ['start', 'between', 'end'] as const;
 export const CARD_APPEARANCE_FIELDS = ['surface', 'surfaceColor', 'textColor', 'padding', 'border', 'borderColor', 'radius', 'shadow', 'gap', 'titleSize', 'titleWeight', 'bodySize', 'lineHeight'] as const;
 export const CARD_META_FIELDS = ['metaLayout', 'metaAlign', 'showMetaLabels'] as const;
 
-export const ARTICLE_CARD_FIELDS = ['presentation', 'variant', 'aspect', 'showImage', 'showExcerpt', 'showAuthor', 'showDate', 'showReadingTime', 'showSport', 'showType', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
+/** SS-DEV-04X-P02 §9: the crop's focal point, for the cards that carry imagery. */
+export const CARD_IMAGE_FIELDS = ['focalX', 'focalY'] as const;
+export const ARTICLE_CARD_FIELDS = ['presentation', 'variant', 'aspect', 'showImage', ...CARD_IMAGE_FIELDS, 'showExcerpt', 'showAuthor', 'showDate', 'showReadingTime', 'showSport', 'showType', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
 /** SS-DEV-04E: `variant` chooses classic or overlay; `showImage` suppresses
  *  the photography inside the overlay without leaving the variant. */
-export const EVENT_CARD_FIELDS = ['variant', 'aspect', 'showImage', 'showDescription', 'showVenue', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
+export const EVENT_CARD_FIELDS = ['variant', 'aspect', 'showImage', ...CARD_IMAGE_FIELDS, 'showDescription', 'showVenue', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
 export const SPORT_TILE_FIELDS = ['showTagline', 'showEventCount', 'showArticleCount', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
 export const EDITION_CARD_FIELDS = ['showVenue', 'showPurse', 'showDates', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
 /** SS-DEV-04D: a timeline card is an edition card that can also carry editorial photography. */
@@ -392,7 +401,7 @@ export const EDITION_CARD_FIELDS = ['showVenue', 'showPurse', 'showDates', ...CA
  * preset. A preset may be saved from one type and applied to another, so it is
  * validated against the union and narrowed to the destination on apply.
  */
-export const TIMELINE_CARD_FIELDS = ['showImage', 'aspect', 'showVenue', 'showPurse', 'showDates', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
+export const TIMELINE_CARD_FIELDS = ['showImage', 'aspect', ...CARD_IMAGE_FIELDS, 'showVenue', 'showPurse', 'showDates', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
 
 /* ── SS-DEV-03D: grid and responsive ───────────────────────────────────────
  * `columns` is the desktop intent; the existing Tailwind ladder keeps tablet

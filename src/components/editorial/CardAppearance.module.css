@@ -191,3 +191,15 @@
   .card[data-mobile-line-height='normal'] :is(p, h3, h4) { line-height: 1.5; }
   .card[data-mobile-line-height='relaxed'] :is(p, h3, h4) { line-height: 1.75; }
 }
+
+/*
+ * SS-DEV-04X-P02 §9 — the crop's focal point.
+ *
+ * The card's images are cropped with `object-fit: cover`, so what survives the
+ * crop is decided by `object-position`. Each axis defaults to 50%, which is
+ * what the cards already do, so a card with only one axis set keeps the other
+ * centred and a card with neither matches nothing here.
+ */
+.card[data-card-focal='set'] img {
+  object-position: var(--ss-card-focal-x, 50%) var(--ss-card-focal-y, 50%);
+}

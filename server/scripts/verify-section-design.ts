@@ -129,7 +129,12 @@ function main() {
   for (const [name, make] of [['articles', articles], ['featured', featured], ['featuredEvents', events], ['sportsGrid', sportsGrid], ['upcomingEditions', editions], ['block', block]] as const) {
     t(`${name} accepts a background image`, !err(doc(make({ container: { background: { kind: 'image', mediaId: IMAGE_ID } } }))));
   }
-  rejects('an ad placement still takes no container at all', doc(adSlot({ container: { background: { kind: 'surface' } } })), 'container');
+  /* SS-DEV-04X-P02 §2/§7: an ad placement now takes a FRAME — spacing, width,
+     border, radius, shadow and a surface — so the band around an advertisement
+     can be dressed. What it must never take is a control that reaches inside
+     the slot, or anything touching delivery. */
+  t('an ad placement takes a frame, background included', !err(doc(adSlot({ container: { background: { kind: 'surface' } } }))));
+  rejects('an ad placement takes no text measure, which would reach inside the slot', doc(adSlot({ container: { measure: 'narrow' } })), 'container');
   rejects('an intro banner takes no container background', doc(intro({ container: { background: { kind: 'surface' } } })), 'container');
 
   // ── 3. Media reference tracking (the mandatory generalisation) ─────────
@@ -246,7 +251,10 @@ function main() {
   for (const k of ['columns', 'gap'] as const) {
     rejects(`a global block rejects the grid override ${k}`, doc(block({ mobile: { [k]: k === 'columns' ? 2 : 'tight' } })), 'mobile');
   }
-  rejects('an ad placement takes no mobile overrides', doc(adSlot({ mobile: { hidden: true } })), 'mobile');
+  /* The ad frame's responsive group is deliberately the narrow one: spacing
+     and visibility, and nothing that changes what the slot itself renders. */
+  t('an ad placement can be spaced and hidden at a breakpoint', !err(doc(adSlot({ mobile: { hidden: true, spaceAbove: 'none' } }))));
+  rejects('an ad placement takes no responsive padding', doc(adSlot({ mobile: { padding: 'compact' } })), 'mobile');
   // A mobile crop needs an image to crop.
   t('a mobile crop is accepted beside a background image',
     !err(doc(articles({ container: { background: { kind: 'image', mediaId: IMAGE_ID } }, mobile: { focalX: 30, focalY: 70 } }))));

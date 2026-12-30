@@ -51,11 +51,20 @@ function layoutOf(s: HomeSection): 'grid' | 'lead-grid' | 'list' | null {
 const opts = <T extends string>(values: readonly T[], labels: Record<T, string>, inherit: string): [string, string][] =>
   [['', inherit], ...values.map((v): [string, string] => [v, labels[v]])];
 
-/** Live contrast feedback for one foreground/background pair. */
-function ContrastNote({ label, foreground, background, overImage }: {
+/**
+ * Live contrast feedback for one foreground/background pair.
+ *
+ * SS-DEV-04X-P02 §9: the surface the text is actually read against, not the
+ * colour that was typed. A translucent surface is composited over what sits
+ * behind it, a supported wash is judged at its weaker end, and anything that
+ * cannot be determined — a photograph, a custom gradient, an unknown backdrop
+ * — is reported as undeterminable. An unsupported case is never a PASS.
+ */
+function ContrastNote({ label, foreground, background, overImage, opacity, behind, gradient, onDark, customGradient }: {
   label: string; foreground?: string | null; background?: string | null; overImage?: boolean;
+  opacity?: number | null; behind?: string | null; gradient?: string | null; onDark?: boolean; customGradient?: boolean;
 }) {
-  const r = judgeContrast(foreground, background, { overImage });
+  const r = judgeContrast(foreground, background, { overImage, opacity, behind, gradient, onDark, customGradient });
   const tone = r.verdict === 'pass' ? 'text-emerald-700 dark:text-emerald-400'
     : r.verdict === 'fail' ? 'text-rose-700 dark:text-rose-400'
     : r.verdict === 'large-only' ? 'text-amber-700 dark:text-amber-400'
@@ -122,6 +131,7 @@ const WIDTH_OPTIONS = opts(CONTAINER_WIDTHS, { contained: 'Contained', wide: 'Wi
 /** Every card-visibility control, with the plain label the CMS shows for it. */
 const CARD_LABELS: Record<keyof SectionCards, string> = {
   presentation: 'Presentation', variant: 'Card style', aspect: 'Image shape',
+  focalX: 'Image crop horizontal', focalY: 'Image crop vertical',
   surface: 'Card surface', surfaceColor: 'Card background colour', textColor: 'Card text colour',
   padding: 'Card padding', border: 'Card border', borderColor: 'Card border colour',
   radius: 'Card corners', shadow: 'Card shadow', gap: 'Inner spacing',
@@ -212,9 +222,12 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
     const { container: _c, ...rest } = s;
     onChange((Object.keys(next).length ? { ...rest, container: next } : rest) as HomeSection);
   };
-  const setCard = (key: keyof SectionCards, value: string | boolean | undefined) => {
+  const setCard = (key: keyof SectionCards, value: string | boolean | number | undefined) => {
     const next: Record<string, unknown> = { ...cards };
-    if (value === '' || value === undefined) delete next[key]; else next[key] = value;
+    // SS-DEV-04X-P02 §9: the two focal controls are stored as numbers, which is
+    // what the validator accepts; every other card control is a named value.
+    if (value === '' || value === undefined) delete next[key];
+    else next[key] = key === 'focalX' || key === 'focalY' ? Number(value) : value;
     writeKey('cards', next);
   };
   const setGrid = (key: keyof SectionGrid, value: string) => {
@@ -365,7 +378,11 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
               </div>
               {bg?.surfaceColor && (
                 <div className="space-y-1 rounded-lg bg-stone-50 p-2 dark:bg-stone-900/50">
-                  <ContrastNote label="Heading on this surface" foreground={readableInk(bg.surfaceColor)} background={bg.surfaceColor} />
+                  <ContrastNote label="Heading on this surface" foreground={readableInk(bg.surfaceColor)} background={bg.surfaceColor}
+                    opacity={bg.opacity === undefined ? null : bg.opacity / 100}
+                    gradient={bg.gradient === 'custom' ? null : bg.gradient ?? null}
+                    customGradient={bg.gradient === 'custom'}
+                    onDark={bg.kind === 'inverse' || bg.kind === 'image'} />
                   <p className="text-[11px] text-stone-500 dark:text-stone-400">
                     Text on this surface automatically uses {readableInk(bg.surfaceColor) === '#f5f5f4' ? 'the light ink' : 'the dark ink'}, whichever reads better — you do not have to choose it.
                   </p>
@@ -459,11 +476,27 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
                 {canCard('borderColor') && <HexField label={CARD_LABELS.borderColor} value={cards.borderColor} onChange={(v) => setCard('borderColor', v)} />}
               </div>
 
+              {/* SS-DEV-04X-P02 §9: the crop's focal point, offered only on the
+                  card types that render an image and only while it is shown —
+                  a control with no effect is not exposed. */}
+              {canCard('focalX') && cards.showImage !== false && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-card-focal-controls>
+                  {slider(CARD_LABELS.focalX, cards.focalX ?? 50, 0, 100, '%', (v) => setCard('focalX', v))}
+                  {slider(CARD_LABELS.focalY, cards.focalY ?? 50, 0, 100, '%', (v) => setCard('focalY', v))}
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400 sm:col-span-2">
+                    Which part of each card image survives the crop. 50% / 50% is the centre, which is what the cards do today.
+                  </p>
+                </div>
+              )}
               {(cards.surfaceColor || cards.textColor) && (
                 <div className="space-y-1 rounded-lg bg-stone-50 p-2 dark:bg-stone-900/50">
                   <ContrastNote label="Card text on the card"
                     foreground={cards.textColor ?? readableInk(cards.surfaceColor ?? surfaceLight)}
-                    background={cards.surfaceColor ?? (cards.surface === 'inverse' ? '#1c1917' : surfaceLight)} />
+                    background={cards.surfaceColor ?? (cards.surface === 'inverse' ? '#1c1917' : surfaceLight)}
+                    /* SS-DEV-04X-P02 §9: a transparent card is read against the
+                       section behind it, which may itself be a photograph. */
+                    overImage={cards.surface === 'transparent' && bg?.kind === 'image'}
+                    behind={surfaceLight} />
                   {!cards.textColor && cards.surfaceColor && (
                     <p className="text-[11px] text-stone-500 dark:text-stone-400">
                       With no text colour set, the card automatically uses {readableInk(cards.surfaceColor) === '#f5f5f4' ? 'the light ink' : 'the dark ink'} — whichever reads better on this background.

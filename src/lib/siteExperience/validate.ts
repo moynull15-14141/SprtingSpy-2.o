@@ -488,6 +488,9 @@ function sectionCards(v: unknown, path: string, allowed: readonly (keyof Section
     ...(has('presentation') ? { presentation: oneOf(o.presentation, `${path}.presentation`, CARD_PRESENTATIONS) } : {}),
     ...(has('variant') ? { variant: oneOf(o.variant, `${path}.variant`, variants) as SectionCards['variant'] } : {}),
     ...(has('aspect') ? { aspect: oneOf(o.aspect, `${path}.aspect`, CARD_ASPECTS) } : {}),
+    // SS-DEV-04X-P02 §9: the crop's focal point, as a percentage.
+    ...(has('focalX') ? { focalX: int(o.focalX, `${path}.focalX`, 0, 100) } : {}),
+    ...(has('focalY') ? { focalY: int(o.focalY, `${path}.focalY`, 0, 100) } : {}),
     ...Object.fromEntries(flags.filter((f) => has(f)).map((f) => [f, bool(o[f], `${path}.${f}`)])),
     // SS-DEV-04X-P01: shared card appearance, metadata layout and typography.
     ...(has('surface') ? { surface: oneOf(o.surface, `${path}.surface`, CARD_SURFACES) } : {}),

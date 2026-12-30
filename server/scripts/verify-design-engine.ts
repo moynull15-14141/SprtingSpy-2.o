@@ -22,7 +22,7 @@ import {
 } from '../../src/lib/siteExperience/appearance';
 import { SECTION_PRESETS, applyPreset, clearAppearance, presetFor } from '../../src/lib/siteExperience/presets';
 import { cardFieldsFor, headerFieldsFor, containerFieldsFor, gridFieldsFor, mobileFieldsFor, tabletFieldsFor } from '../../src/lib/siteExperience/applicability';
-import { contrastRatio, judgeContrast, readableInk, SURFACE_COLORS, AA_NORMAL } from '../../src/lib/siteExperience/contrast';
+import { composite, contrastRatio, judgeContrast, readableInk, GRADIENT_WASHES, SURFACE_COLORS, AA_NORMAL } from '../../src/lib/siteExperience/contrast';
 import {
   CARD_SURFACES, CARD_PADDINGS, CARD_BORDERS, CARD_RADII, CARD_SHADOWS, CARD_GAPS,
   META_LAYOUTS, META_ALIGNMENTS, TEXT_SIZES, TEXT_WEIGHTS, LINE_HEIGHTS, TEXT_MEASURES,
@@ -565,6 +565,73 @@ for (const [role, pair] of Object.entries(SURFACE_COLORS)) {
     'the header appearance path is reported in the same words');
   check(friendlyConfigError('something went wrong').friendly === 'something went wrong',
     'a message with no path is passed through unchanged');
+}
+
+// ── 16. SS-DEV-04X-P02 §9: contrast over what is actually painted ─────────
+{
+  // A translucent surface is composited over what sits behind it.
+  check(composite('#ffffff', 0.5, '#000000') === '#808080', 'a 50% white over black composites to mid grey', String(composite('#ffffff', 0.5, '#000000')));
+  check(composite('#ffffff', 1, '#000000') === '#ffffff', 'an opaque surface composites to itself');
+  check(composite('#ffffff', 0, '#1c1917') === '#1c1917', 'a fully transparent surface composites to its backdrop');
+  check(composite('not a colour', 0.5, '#000000') === null && composite('#ffffff', 1.5, '#000000') === null,
+    'an unparseable colour or an impossible alpha composites to nothing');
+
+  // White text on a white band at 20% over the page is NOT a pass, and the
+  // judgement says so rather than measuring the colour that was typed.
+  const typed = judgeContrast('#ffffff', '#1c1917');
+  const composited = judgeContrast('#ffffff', '#1c1917', { opacity: 0.2, behind: '#ffffff' });
+  check(typed.verdict === 'pass', 'white on the dark surface itself passes');
+  check(composited.verdict !== 'pass', 'the same text over that surface at 20% opacity is not reported as a pass', composited.verdict);
+  check((composited.ratio ?? 99) < (typed.ratio ?? 0), 'the composited ratio is the weaker one', `${typed.ratio?.toFixed(2)} → ${composited.ratio?.toFixed(2)}`);
+
+  // A supported wash is judged at its weaker end, and a custom one is not
+  // judged at all — it is reported as undeterminable.
+  for (const wash of Object.keys(GRADIENT_WASHES)) {
+    const r = judgeContrast('#f5f5f4', '#1c1917', { gradient: wash, onDark: true });
+    check(r.verdict !== 'unknown' && r.reason.includes('weaker end'),
+      `the ${wash} wash is measured at its weaker end`, `${r.verdict} ${r.reason}`);
+    const plain = judgeContrast('#f5f5f4', '#1c1917');
+    check((r.ratio ?? 99) <= (plain.ratio ?? 0) + 0.001, `the ${wash} wash never reports better than the bare surface`,
+      `${plain.ratio?.toFixed(2)} vs ${r.ratio?.toFixed(2)}`);
+  }
+  const custom = judgeContrast('#ffffff', '#1c1917', { customGradient: true });
+  check(custom.verdict === 'unknown' && custom.ratio === null, 'a custom gradient is reported as undeterminable, never as a pass');
+  const unknownWash = judgeContrast('#ffffff', '#1c1917', { gradient: 'not-a-wash' });
+  check(unknownWash.verdict === 'unknown', 'an unrecognised wash is reported as undeterminable');
+  check(judgeContrast('#ffffff', null, { overImage: true }).verdict === 'unknown',
+    'contrast over a photograph stays undeterminable');
+  check(judgeContrast('#ffffff', 'rgb(0,0,0)').verdict === 'unknown',
+    'a background this engine cannot parse is undeterminable rather than assumed');
+
+  // No unsupported case may ever be a PASS. Swept, not spot-checked.
+  const hostile: Parameters<typeof judgeContrast>[2][] = [
+    { overImage: true }, { customGradient: true }, { gradient: 'invented' },
+    { opacity: 0.4, behind: null }, { opacity: -1 },
+  ];
+  for (const opts of hostile) {
+    check(judgeContrast('#ffffff', '#ffffff', opts).verdict !== 'pass',
+      `an unsupported case (${JSON.stringify(opts)}) is never reported as PASS`);
+  }
+
+  // The automatic readable foreground is unchanged by any of this.
+  for (const bg of ['#ffffff', '#1c1917', '#fffbeb', '#2b1d06']) {
+    const r = contrastRatio(readableInk(bg), bg) ?? 0;
+    check(r >= AA_NORMAL, `the automatic ink still clears AA on ${bg}`, `${r.toFixed(2)}:1`);
+  }
+
+  // §9: the crop's focal point exists only where a card renders an image.
+  for (const type of ['featured', 'articles', 'featuredEvents', 'editionTimeline'] as HomeSectionType[]) {
+    check((cardFieldsFor(type) as readonly string[]).includes('focalX'), `${type} offers a card crop focal point`);
+  }
+  for (const type of ['sportsGrid', 'upcomingEditions'] as HomeSectionType[]) {
+    check(!(cardFieldsFor(type) as readonly string[]).includes('focalX'),
+      `${type} is offered no crop control, because its card renders no image`);
+  }
+  check(ok([articles({ cards: { focalX: 0, focalY: 100 } })]).ok, 'a card focal point validates at its extremes');
+  check(!ok([articles({ cards: { focalX: 101 } })]).ok && !ok([articles({ cards: { focalX: '50' } })]).ok,
+    'a card focal point rejects an out-of-range or non-numeric value');
+  check(!ok([{ id: 'tiles', type: 'sportsGrid', enabled: true, eyebrow: '', title: 'S', cards: { focalX: 50 } } as HomeSection]).ok,
+    'a sport tile rejects a crop control it could not honour');
 }
 
 console.log(`\n${failed === 0 ? 'ALL PASS' : 'FAILURES'}  PASS=${passed} FAIL=${failed}`);
