@@ -234,6 +234,7 @@ export function HomepageEditor({ value, onChange, blocks, unsaved = false, chrom
       <HomepageVisualPreview document={previewDoc} unsaved={unsaved} preview={visual.data} loading={visual.loading}
         error={visual.error} stale={visual.contentStale} onRefresh={() => void visual.refresh(JSON.stringify(previewDoc))}
         includeHidden={includeHidden} onIncludeHidden={setIncludeHidden} status={status ?? null}
+        hiddenIds={value.sections.filter((s) => !s.enabled).map((s) => s.id)}
         chrome={chrome ? { ...chrome, sports: previewSports } : null} />
       {/* ── SS-DEV-04X-P02 §8: the outline, with jump-to and search ───── */}
       <details data-section-outline className="rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-950">

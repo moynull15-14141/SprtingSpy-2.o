@@ -21,6 +21,7 @@ export function headerAttributes(a?: HeaderAppearance | null): Record<string, st
   return {
     'data-header-surface': a.surface,
     'data-header-ink': a.textColor ? 'custom' : undefined,
+    'data-header-custom': a.surfaceColor ? 'set' : undefined,
     'data-header-accent': a.accentColor ? 'custom' : undefined,
     'data-header-border': a.borderColor ? 'custom' : undefined,
     'data-header-height': a.height,

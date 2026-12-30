@@ -145,8 +145,11 @@
    background. Dark mode resolves --ss-ivory to the existing near-black, so
    the dark homepage is byte-for-byte the same colour it was. */
 .site-shell:has([data-home-surface]) { background-color: var(--ss-ivory); }
-.site-shell:has([data-home-surface]) > .site-header,
-.site-shell:has([data-home-surface]) > .site-announcements {
+/* The homepage tint is the DEFAULT dress only: a masthead or announcement bar
+   that carries a configured surface paints its own, so these two rules stand
+   aside for it. Without configuration nothing changes. */
+.site-shell:has([data-home-surface]) > .site-header:not([data-header-surface]):not([data-header-custom]),
+.site-shell:has([data-home-surface]) > .site-announcements:not([data-announce]) {
   background-color: color-mix(in srgb, var(--ss-ivory) 95%, transparent);
 }
 

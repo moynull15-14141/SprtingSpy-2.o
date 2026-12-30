@@ -141,12 +141,16 @@ export function PreviewFrame({ width, theme, onHeight, children }: {
  * with no message, or hidden by its fallback) is absent from `content` and so
  * is absent here — exactly as it would be absent from the page.
  */
-function PreviewBody({ document, content, media, missing, chrome }: {
+function PreviewBody({ document, content, media, missing, chrome, hiddenIds }: {
   document: HomepageConfig; content: PreviewContent[]; media: Record<string, MediaAsset>; missing: string[];
+  /** Sections the STORED document hides: the hidden-section mode resolves the
+   *  page with every section enabled, so `section.enabled` can no longer say. */
+  hiddenIds?: string[];
   /** SS-DEV-04X-P02 §3: the draft header and footer, when they are asked for. */
   chrome?: { navigation: NavItem[]; footer: FooterConfig; sports: { id: string; slug: string; name: string; icon?: string | null }[]; siteName?: string } | null;
 }) {
   const byId = new Map(document.sections.map((s) => [s.id, s]));
+  const hidden = new Set(hiddenIds ?? document.sections.filter((s) => !s.enabled).map((s) => s.id));
   const firstIntro = content.find((c) => c.type === 'intro')?.id;
   /**
    * The preview is inert. These anchors are rendered by the parent React tree,
@@ -182,8 +186,8 @@ function PreviewBody({ document, content, media, missing, chrome }: {
           );
           const framed = hasContainer(section.container) || hasMobile(section.mobile) || hasMobile(section.tablet);
           return (
-            <div key={c.id} data-preview-section={c.id} data-preview-hidden={section.enabled ? undefined : 'true'}>
-              {!section.enabled && <HiddenNote />}
+            <div key={c.id} data-preview-section={c.id} data-preview-hidden={hidden.has(c.id) ? 'true' : undefined}>
+              {hidden.has(c.id) && <HiddenNote />}
               {framed
                 ? <SectionShell id={c.id} container={section.container} tablet={section.tablet} mobile={section.mobile} label="Advertisement">{placeholder}</SectionShell>
                 : placeholder}
@@ -202,8 +206,8 @@ function PreviewBody({ document, content, media, missing, chrome }: {
         } as ResolvedSection;
         const unresolved = [mediaId, introId].filter((id): id is string => !!id && missing.includes(id));
         return (
-          <div key={c.id} data-preview-section={c.id} data-preview-hidden={section.enabled ? undefined : 'true'}>
-            {!section.enabled && <HiddenNote />}
+          <div key={c.id} data-preview-section={c.id} data-preview-hidden={hidden.has(c.id) ? 'true' : undefined}>
+            {hidden.has(c.id) && <HiddenNote />}
             {unresolved.length > 0 && (
               <p data-preview-placeholder="media" className="mb-2 rounded border border-dashed border-amber-500 p-2 text-xs text-amber-800 dark:text-amber-300">
                 This image was chosen since the last refresh, so the preview is showing the section without it.
@@ -239,7 +243,7 @@ const HiddenNote = () => (
 );
 
 export function HomepageVisualPreview({ document, unsaved, preview, loading, error, stale, onRefresh,
-  includeHidden = false, onIncludeHidden, chrome, status }: {
+  includeHidden = false, onIncludeHidden, chrome, status, hiddenIds }: {
   document: HomepageConfig;
   unsaved: boolean;
   preview: HomepagePreview | null;
@@ -251,6 +255,8 @@ export function HomepageVisualPreview({ document, unsaved, preview, loading, err
   /** SS-DEV-04X-P02 §3: resolve the page as if every section were visible. */
   includeHidden?: boolean;
   onIncludeHidden?: (on: boolean) => void;
+  /** Ids the stored document hides, for labelling them in that mode. */
+  hiddenIds?: string[];
   /** The draft header and footer, available to show around the page. */
   chrome?: { navigation: NavItem[]; footer: FooterConfig; sports: { id: string; slug: string; name: string; icon?: string | null }[]; siteName?: string } | null;
   /** What state this area is in, stated on the panel rather than inferred. */
@@ -379,7 +385,7 @@ export function HomepageVisualPreview({ document, unsaved, preview, loading, err
         {preview && open && (
           <div style={{ width: px, height, transform: `scale(${scale})`, transformOrigin: 'top left', marginBottom: height * (scale - 1) }}>
             <PreviewFrame width={px} theme={theme} onHeight={onHeight}>
-              <PreviewBody document={document} content={preview.content} media={preview.media} missing={missing}
+              <PreviewBody document={document} content={preview.content} media={preview.media} missing={missing} hiddenIds={hiddenIds}
                 chrome={showChrome ? chrome ?? null : null} />
             </PreviewFrame>
           </div>
