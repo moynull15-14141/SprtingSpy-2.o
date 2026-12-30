@@ -99,12 +99,16 @@ function main() {
     same(sel({ mode: 'manual', editionIds: ['b', 'a'] }).selection.editionIds, ['b', 'a']));
 
   // ── 4. Applicability: existing appearance groups, no new ones ──────────
-  t('the timeline carries the full container group', containerFieldsFor('editionTimeline').length === 9);
+  /* SS-DEV-04X-P01 widened the shared container group, so the assertion is
+     that the timeline carries all of it rather than a fixed count. */
+  t('the timeline carries the full container group',
+    same([...containerFieldsFor('editionTimeline')], [...containerFieldsFor('articles')]));
   t('the timeline carries the event header group including viewAll', headerFieldsFor('editionTimeline').includes('viewAll'));
   t('the timeline card fields are the edition fields plus the image toggle',
     same([...cardFieldsFor('editionTimeline')], [...TIMELINE_CARD_FIELDS]));
-  t('upcomingEditions card fields are unchanged by 04D',
-    same([...cardFieldsFor('upcomingEditions')], ['showVenue', 'showPurse', 'showDates']));
+  t('upcomingEditions keeps its own three toggles, which 04D did not touch',
+    ['showVenue', 'showPurse', 'showDates'].every((f) => (cardFieldsFor('upcomingEditions') as readonly string[]).includes(f))
+    && !(cardFieldsFor('upcomingEditions') as readonly string[]).includes('showExcerpt'));
   t('the timeline carries the grid group', gridFieldsFor('editionTimeline').length === 2);
   t('the timeline carries the full mobile group', mobileFieldsFor('editionTimeline').length === 9);
   t('a card field the timeline does not accept is rejected',

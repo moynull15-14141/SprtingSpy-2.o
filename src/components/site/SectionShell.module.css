@@ -181,7 +181,7 @@
 /* The two dark surfaces are dark in BOTH themes, so they carry the on-dark
    foreground set unconditionally. The three light surfaces match the page in
    each theme and therefore re-point nothing. */
-.shell[data-bg='inverse'], .shell[data-bg='image'] {
+.shell[data-bg='inverse'], .shell[data-bg='image'], .shell[data-surface-tone='dark'] {
   --ss-ink: #f5f5f4;
   --ss-ink-strong: #ffffff;
   --ss-ink-soft: #d6d3d1;
@@ -193,6 +193,7 @@
   --ss-accent-quiet: #78716c;
   --ss-header-eyebrow: #fbbf24;
   --ss-header-description: #d6d3d1;
+  --ss-header-muted: #a8a29e;
   --ss-surface: #1c1917;
   --ss-surface-raised: #292524;
   --ss-surface-sunken: #0c0a09;
@@ -269,21 +270,44 @@
   background-color: var(--ss-surface-custom);
   --ss-surface-local: var(--ss-surface-custom);
 }
+/* Automatic readable foreground: a custom surface colour is classified by its
+   own luminance, so a dark custom band takes the light token set above and a
+   light one keeps the page's, with no colour role configured. */
+.shell[data-surface-tone='light'] {
+  --ss-ink: #1c1917;
+  --ss-ink-strong: #0c0a09;
+  --ss-ink-soft: #57534e;
+  --ss-ink-muted: #736e69;
+  --ss-line: #e7e5e4;
+  --ss-line-strong: #d6d3d1;
+  --ss-accent: #b45309;
+  --ss-accent-strong: #92400e;
+  --ss-accent-quiet: #a8a29e;
+  --ss-header-eyebrow: #b45309;
+  --ss-header-description: #57534e;
+  --ss-header-muted: #57534e;
+  --ss-surface: #ffffff;
+  --ss-surface-raised: #ffffff;
+  --ss-surface-sunken: #fafaf9;
+}
 /* Opacity applies to the painted surface, never to the content: a translucent
-   section with unreadable text is exactly what this batch exists to prevent. */
+   section with unreadable text is exactly what this batch exists to prevent.
+   Without an opacity the surface — named or custom — stays the element's own
+   background-color, which keeps one painted layer instead of two and keeps the
+   colour measurable by anything that inspects the element. An opacity moves it
+   to an underlay, because `opacity` on the element would fade the text too. */
 .shell[data-bg] { position: relative; isolation: isolate; }
-.shell[data-bg]::before {
+.shell[data-bg][data-bg-opacity='set'] { background-color: transparent; }
+.shell[data-bg][data-bg-opacity='set']::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -4;
   border-radius: inherit;
-  background-color: transparent;
+  background-color: var(--ss-surface-local);
   opacity: var(--ss-surface-opacity, 1);
   pointer-events: none;
 }
-.shell[data-bg][data-bg-custom='true'] { background-color: transparent; }
-.shell[data-bg][data-bg-custom='true']::before { background-color: var(--ss-surface-custom); }
 
 .shell[data-gradient='custom'] .gradient {
   background: linear-gradient(var(--ss-gradient-angle, 180deg), var(--ss-gradient-from), var(--ss-gradient-to));

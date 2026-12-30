@@ -1,6 +1,11 @@
 /**
  * SportingSpy Metadata Row
  * Enforces Zero-Pill discipline: unboxed clean text with subtle typographic separators.
+ *
+ * SS-DEV-04X-P01: the colours are the semantic ink tokens rather than fixed
+ * stone values, so a row inside a card or a section that paints its own surface
+ * resolves against that surface. On the page surface the tokens hold the
+ * colours this component used before.
  */
 
 import React from 'react';
@@ -36,7 +41,7 @@ export const MetadataRow: React.FC<MetadataRowProps> = ({
 
   return (
     <div
-      className={`flex items-center flex-wrap gap-x-2 gap-y-1 font-medium text-stone-500 dark:text-stone-400 ${sizeClasses[size]} ${className}`}
+      className={`flex items-center flex-wrap gap-x-2 gap-y-1 font-medium text-ink-muted ${sizeClasses[size]} ${className}`}
     >
       {filteredItems.map((item, index) => {
         const isObject = typeof item === 'object';
@@ -48,14 +53,14 @@ export const MetadataRow: React.FC<MetadataRowProps> = ({
           <React.Fragment key={index}>
             <span
               className={`inline-flex items-center gap-1 ${
-                isEmphasized ? 'text-amber-700 dark:text-amber-400 font-semibold' : ''
+                isEmphasized ? 'text-accent font-semibold' : ''
               }`}
             >
-              {label && <span className="text-stone-500 dark:text-stone-400 font-normal">{label}:</span>}
+              {label && <span className="text-ink-muted font-normal">{label}:</span>}
               <span className="tabular-nums">{value}</span>
             </span>
             {index < filteredItems.length - 1 && (
-              <span className="text-stone-300 dark:text-stone-600 select-none" aria-hidden="true">
+              <span className="text-line-strong select-none" aria-hidden="true">
                 {separator}
               </span>
             )}

@@ -90,40 +90,40 @@ export const EventCard: React.FC<EventCardProps> = ({ event, className = '', car
   return (
     <div
       data-card="event"
-      className={`group rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between ${className} ${a.className}`.trim()}
+      className={`group rounded-xl border border-stone-200 dark:border-stone-800 bg-surface-raised p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between ${className} ${a.className}`.trim()}
       {...a.attrs}
       style={a.style}
     >
       <div>
-        <div className={`flex items-center justify-between text-xs text-stone-500 dark:text-stone-400 mb-2 ${styles.classicKicker}`}>
-          <span className="font-semibold text-amber-700 dark:text-amber-500 uppercase tracking-wider">{event.sportName}</span>
+        <div className={`flex items-center justify-between text-xs text-ink-muted mb-2 ${styles.classicKicker}`}>
+          <span className="font-semibold text-accent uppercase tracking-wider">{event.sportName}</span>
           {event.currentEditionUrl && <span className="tabular-nums font-mono text-[11px] bg-stone-100 dark:bg-stone-800 px-2 py-0.5 rounded text-stone-700 dark:text-stone-300">{event.currentEditionYear} Edition</span>}
         </div>
 
-        <h3 className="font-serif text-xl font-bold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors cursor-pointer">
+        <h3 className="font-serif text-xl font-bold text-ink group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors cursor-pointer">
           <Link href={href} data-content-type="event" data-content-id={event.id}>{event.name}</Link>
         </h3>
 
-        {showDescription && event.description && <p className="mt-2 text-xs text-stone-600 dark:text-stone-400 line-clamp-2 leading-relaxed">{event.description}</p>}
+        {showDescription && event.description && <p className="mt-2 text-xs text-ink-soft line-clamp-2 leading-relaxed">{event.description}</p>}
 
         {/* SS-DEV-04X-P01 (G05): the rows are described by EventCard.module.css,
             which gives each value a shrink floor and lets a row stack when the
             card is narrow. The Tailwind colour utilities are unchanged. */}
         <div
-          className={`mt-4 pt-3 border-t border-stone-100 dark:border-stone-800/80 space-y-1 text-xs text-stone-600 dark:text-stone-400 ${styles.metaList}`}
+          className={`mt-4 pt-3 border-t border-stone-100 dark:border-stone-800/80 space-y-1 text-xs text-ink-soft ${styles.metaList}`}
           data-meta-layout={metaLayout}
         >
           {showVenue && event.defaultVenue && <div className={styles.metaRow}>
-            {showMetaLabels && <span className={`text-stone-500 dark:text-stone-400 ${styles.metaLabel}`}>Permanent Venue:</span>}
-            <span className={`font-medium text-stone-800 dark:text-stone-200 ${styles.metaValue}`}>{event.defaultVenue}</span>
+            {showMetaLabels && <span className={`text-ink-muted ${styles.metaLabel}`}>Permanent Venue:</span>}
+            <span className={`font-medium text-ink ${styles.metaValue}`}>{event.defaultVenue}</span>
           </div>}
           {event.defaultLocation && <div className={styles.metaRow}>
-            {showMetaLabels && <span className={`text-stone-500 dark:text-stone-400 ${styles.metaLabel}`}>Location:</span>}
-            <span className={`font-medium text-stone-800 dark:text-stone-200 ${styles.metaValue}`}>{event.defaultLocation}</span>
+            {showMetaLabels && <span className={`text-ink-muted ${styles.metaLabel}`}>Location:</span>}
+            <span className={`font-medium text-ink ${styles.metaValue}`}>{event.defaultLocation}</span>
           </div>}
           {event.frequency && <div className={styles.metaRow}>
-            {showMetaLabels && <span className={`text-stone-500 dark:text-stone-400 ${styles.metaLabel}`}>Cadence:</span>}
-            <span className={`font-medium text-stone-800 dark:text-stone-200 ${styles.metaValue}`}>{event.frequency}</span>
+            {showMetaLabels && <span className={`text-ink-muted ${styles.metaLabel}`}>Cadence:</span>}
+            <span className={`font-medium text-ink ${styles.metaValue}`}>{event.frequency}</span>
           </div>}
         </div>
       </div>
@@ -133,13 +133,13 @@ export const EventCard: React.FC<EventCardProps> = ({ event, className = '', car
           href={href}
           data-content-type="event"
           data-content-id={event.id}
-          className="text-xs font-semibold text-stone-700 dark:text-stone-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+          className="text-xs font-semibold text-ink-soft hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
         >
           Event History &rarr;
         </Link>
 
         {event.currentEditionUrl && (
-          <Link href={event.currentEditionUrl} data-content-type="edition" className="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline cursor-pointer">
+          <Link href={event.currentEditionUrl} data-content-type="edition" className="text-xs font-semibold text-accent hover:underline cursor-pointer">
             {event.currentEditionYear} Guide &rarr;
           </Link>
         )}

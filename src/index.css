@@ -48,7 +48,11 @@
     --ss-ink: #1c1917;          /* stone-900  — headlines, body */
     --ss-ink-strong: #0c0a09;   /* stone-950  — the `strong` heading role */
     --ss-ink-soft: #57534e;     /* stone-600  — standfirsts, meta */
-    --ss-ink-muted: #78716c;    /* stone-500  — timestamps, captions */
+    /* SS-DEV-04X-P01: stone-500 (#78716c) clears AA on white at 4.80:1 but
+       falls to 4.40:1 on the ivory and stone-100 surfaces the editorial cards
+       and the championship timeline paint, where most of it is actually read.
+       Three steps darker clears every light surface the engine can paint. */
+    --ss-ink-muted: #736e69;    /* stone-500, darkened — timestamps, captions */
     /* Surfaces */
     --ss-surface: #ffffff;      /* cards, header */
     --ss-surface-raised: #ffffff;
@@ -71,6 +75,7 @@
        still re-pointing on an inverse or image surface. */
     --ss-header-eyebrow: #b45309;     /* amber-700 */
     --ss-header-description: #57534e; /* stone-600 */
+    --ss-header-muted: #57534e;       /* stone-600 — the `muted` text role */
 
     /* Editorial typography scale (letter-spacing only; sizes stay with the
        components so nothing reflows from adding a token). */
@@ -98,6 +103,7 @@
     --ss-accent-quiet: #57534e; /* stone-600 */
     --ss-header-eyebrow: #f59e0b;     /* amber-500 */
     --ss-header-description: #a8a29e; /* stone-400 */
+    --ss-header-muted: #a8a29e;       /* stone-400 */
   }
 
   @media (min-width: 768px) {

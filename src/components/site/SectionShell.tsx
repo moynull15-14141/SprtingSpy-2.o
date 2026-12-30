@@ -15,6 +15,7 @@
 
 import React from 'react';
 import type { SectionContainer, SectionMobile } from '../../lib/siteExperience/types';
+import { readableInk, LIGHT_INK } from '../../lib/siteExperience/contrast';
 import type { MediaAsset } from '../../lib/media';
 import { ResponsiveImage } from '../editorial/ResponsiveImage';
 import styles from './SectionShell.module.css';
@@ -109,6 +110,8 @@ export function SectionShell({ id, container, mobile, background, label, labelle
       data-bg={bg?.kind}
       data-gradient={bg?.gradient}
       data-bg-custom={bg?.surfaceColor ? 'true' : undefined}
+      data-bg-opacity={bg?.opacity !== undefined ? 'set' : undefined}
+      data-surface-tone={bg?.surfaceColor ? (readableInk(bg.surfaceColor) === LIGHT_INK ? 'dark' : 'light') : undefined}
       data-gradient-direction={bg?.gradientDirection}
       data-border-custom={c?.borderColor ? 'true' : undefined}
       data-measure={c?.measure}

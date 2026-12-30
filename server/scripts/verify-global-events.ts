@@ -80,8 +80,11 @@ function main() {
   t('an event card accepts exactly variant, showImage, showDescription and showVenue',
     same([...cardFieldsFor('featuredEvents')], [...EVENT_CARD_FIELDS]));
   t('the article card fields are unchanged', same([...cardFieldsFor('articles')], [...ARTICLE_CARD_FIELDS]));
-  t('a sport tile still accepts only its three counts and tagline',
-    same([...cardFieldsFor('sportsGrid')], ['showTagline', 'showEventCount', 'showArticleCount']));
+  /* SS-DEV-04X-P01 added the shared appearance fields to every card type; a
+     sport tile still takes none of the content toggles of another type. */
+  t('a sport tile still accepts its three counts and tagline, and no other type\'s toggles',
+    ['showTagline', 'showEventCount', 'showArticleCount'].every((f) => (cardFieldsFor('sportsGrid') as readonly string[]).includes(f))
+    && !['showVenue', 'showExcerpt', 'showAuthor', 'variant'].some((f) => (cardFieldsFor('sportsGrid') as readonly string[]).includes(f)));
   rejects('an event section still rejects an article-only toggle', doc(events({ cards: { showExcerpt: false } })), 'cards');
   rejects('an event section still rejects a sport-tile toggle', doc(events({ cards: { showTagline: false } })), 'cards');
   rejects('a sport tile section rejects a variant', doc(sports({ cards: { variant: 'overlay' } })), 'cards');

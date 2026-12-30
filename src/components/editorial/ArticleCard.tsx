@@ -86,18 +86,18 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
         {...apAttrs}
         style={ap.style}
       >
-        <div className={`flex items-center gap-2 text-xs text-amber-700 dark:text-amber-500 font-semibold mb-1${ed('kicker')}`}>
+        <div className={`flex items-center gap-2 text-xs text-accent font-semibold mb-1${ed('kicker')}`}>
           {showSport && <span>{article.sportName}</span>}
           {showSport && article.eventShortName && (
             <>
-              <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">/</span>
+              <span aria-hidden="true" className="text-line-strong">/</span>
               <span>{article.eventShortName}</span>
             </>
           )}
-          {showSport && showType && <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>}
-          {showType && <span className={`text-stone-500 dark:text-stone-400 font-normal${ed('muted')}`}>{article.articleType}</span>}
+          {showSport && showType && <span aria-hidden="true" className="text-line-strong">·</span>}
+          {showType && <span className={`text-ink-muted font-normal${ed('muted')}`}>{article.articleType}</span>}
         </div>
-        <h4 className={`text-sm md:text-base font-semibold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-snug${ed('headline')}`}>
+        <h4 className={`text-sm md:text-base font-semibold text-ink group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-snug${ed('headline')}`}>
           <Link href={article.url} className={stretched} data-content-type="article" data-content-id={article.id}>{article.title}</Link>
         </h4>
         <div className={`mt-1.5${ed('meta')}`}>
@@ -116,7 +116,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
       : 'group relative grid grid-cols-1 gap-6 p-6';
     return (
       <article
-        className={`${leadGrid} rounded-2xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/90 shadow-sm hover:shadow-md transition-all cursor-pointer ${className}${ed('editorial')} ${ap.className}`.trim()}
+        className={`${leadGrid} rounded-2xl bg-surface-raised border border-stone-200 dark:border-stone-800/90 shadow-sm hover:shadow-md transition-all cursor-pointer ${className}${ed('editorial')} ${ap.className}`.trim()}
         {...apAttrs}
         style={ap.style}
         {...(editorial && !showImage ? { 'data-no-image': '' } : {})}
@@ -156,16 +156,16 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
             so a short excerpt no longer opens a gap. Classic is untouched. */}
         <div className={`${showImage ? 'lg:col-span-5 flex flex-col justify-between py-1' : 'flex flex-col justify-between py-1'}${ed('column')}`}>
           <div>
-            <div className={`flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-500 uppercase tracking-wider mb-2${ed('kicker')}`}>
+            <div className={`flex items-center gap-2 text-xs font-semibold text-accent uppercase tracking-wider mb-2${ed('kicker')}`}>
               {showSport && <span>{article.sportName}</span>}
               {showSport && article.editionYear && <span>{article.editionYear}</span>}
-              {showSport && showType && <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>}
-              {showType && <span className={`text-stone-500 dark:text-stone-400 font-normal normal-case${ed('muted')}`}>{article.articleType}</span>}
+              {showSport && showType && <span aria-hidden="true" className="text-line-strong">·</span>}
+              {showType && <span className={`text-ink-muted font-normal normal-case${ed('muted')}`}>{article.articleType}</span>}
             </div>
-            <h2 className={`font-serif text-2xl lg:text-3xl font-bold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-tight${ed('headline')}`}>
+            <h2 className={`font-serif text-2xl lg:text-3xl font-bold text-ink group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-tight${ed('headline')}`}>
               <Link href={article.url} className={stretched} data-content-type="article" data-content-id={article.id}>{article.title}</Link>
             </h2>
-            {showExcerpt && <p className={`mt-3 text-sm text-stone-600 dark:text-stone-400 line-clamp-3 leading-relaxed${ed('excerpt')}`}>{article.excerpt}</p>}
+            {showExcerpt && <p className={`mt-3 text-sm text-ink-soft line-clamp-3 leading-relaxed${ed('excerpt')}`}>{article.excerpt}</p>}
           </div>
 
           <div className={`mt-6 pt-4 border-t border-stone-100 dark:border-stone-800/80${ed('meta')}`}>
@@ -179,7 +179,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
   // Standard Card
   return (
     <article
-      className={`group relative flex flex-col rounded-xl bg-white dark:bg-[#121417] border border-stone-200 dark:border-stone-800/80 overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer ${className}${ed('editorial')} ${ap.className}`.trim()}
+      className={`group relative flex flex-col rounded-xl bg-surface-raised border border-stone-200 dark:border-stone-800/80 overflow-hidden shadow-sm hover:shadow-md transition-all cursor-pointer ${className}${ed('editorial')} ${ap.className}`.trim()}
       {...apAttrs}
       style={ap.style}
     >
@@ -202,7 +202,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
               className={
                 editorial
                   ? styles.placeholder
-                  : 'w-full h-full flex items-center justify-center bg-stone-800 text-stone-500 text-xs uppercase tracking-wider dark:text-stone-400'
+                  : 'w-full h-full flex items-center justify-center bg-stone-800 text-stone-300 text-xs uppercase tracking-wider'
               }
             >
               {article.sportName || 'SportingSpy'}
@@ -214,23 +214,23 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
 
       <div className={`p-4 flex-1 flex flex-col justify-between${ed('body')}`}>
         <div>
-          <div className={`flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-500 font-semibold mb-1.5${ed('kicker')}`}>
+          <div className={`flex items-center gap-1.5 text-xs text-accent font-semibold mb-1.5${ed('kicker')}`}>
             {showSport && <span>{article.sportName}</span>}
             {showSport && article.eventShortName && (
               <>
-                <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">/</span>
+                <span aria-hidden="true" className="text-line-strong">/</span>
                 <span>{article.eventShortName}</span>
               </>
             )}
-            {showSport && showType && <span aria-hidden="true" className="text-stone-300 dark:text-stone-700">·</span>}
-            {showType && <span className={`text-stone-500 dark:text-stone-400 font-normal${ed('muted')}`}>{article.articleType}</span>}
+            {showSport && showType && <span aria-hidden="true" className="text-line-strong">·</span>}
+            {showType && <span className={`text-ink-muted font-normal${ed('muted')}`}>{article.articleType}</span>}
           </div>
 
-          <h3 className={`font-serif text-lg font-semibold text-stone-900 dark:text-stone-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-snug line-clamp-2${ed('headline')}`}>
+          <h3 className={`font-serif text-lg font-semibold text-ink group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors leading-snug line-clamp-2${ed('headline')}`}>
             <Link href={article.url} className={stretched} data-content-type="article" data-content-id={article.id}>{article.title}</Link>
           </h3>
 
-          {showExcerpt && <p className={`mt-2 text-xs text-stone-600 dark:text-stone-400 line-clamp-2 leading-relaxed${ed('excerpt')}`}>{article.excerpt}</p>}
+          {showExcerpt && <p className={`mt-2 text-xs text-ink-soft line-clamp-2 leading-relaxed${ed('excerpt')}`}>{article.excerpt}</p>}
         </div>
 
         <div className={`mt-4 pt-3 border-t border-stone-100 dark:border-stone-800/80${ed('meta')}`}>

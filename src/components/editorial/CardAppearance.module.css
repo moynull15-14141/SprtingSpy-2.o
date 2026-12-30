@@ -31,7 +31,8 @@
 .card[data-card-surface='transparent'] {
   background-color: transparent;
 }
-.card[data-card-surface='inverse'] {
+.card[data-card-surface='inverse'],
+.card[data-card-tone='dark'] {
   background-color: #1c1917;
   --ss-surface-local: #1c1917;
   --ss-ink: #f5f5f4;
@@ -44,10 +45,29 @@
   --ss-accent-strong: #fcd34d;
   --ss-header-eyebrow: #fbbf24;
   --ss-header-description: #d6d3d1;
+  --ss-header-muted: #a8a29e;
 }
 :global(.dark) .card[data-card-surface='inverse'] {
   background-color: #0c0a09;
   --ss-surface-local: #0c0a09;
+}
+/* SS-DEV-04X-P01 — automatic readable foreground. A custom card colour is
+   classified once, server-side, by its own relative luminance: a dark colour
+   takes the light token set above, a light colour the page's own. Nothing has
+   to be configured for the text on a custom card to be readable, and the
+   custom colour itself still paints the card. */
+.card[data-card-tone='light'] {
+  --ss-ink: #1c1917;
+  --ss-ink-strong: #0c0a09;
+  --ss-ink-soft: #57534e;
+  --ss-ink-muted: #736e69;
+  --ss-line: #e7e5e4;
+  --ss-line-strong: #d6d3d1;
+  --ss-accent: #b45309;
+  --ss-accent-strong: #92400e;
+  --ss-header-eyebrow: #b45309;
+  --ss-header-description: #57534e;
+  --ss-header-muted: #57534e;
 }
 .card[data-card-surface='custom'] {
   background-color: var(--ss-card-surface);
@@ -60,14 +80,18 @@
 .card[data-card-ink='custom'] {
   --ss-ink: var(--ss-card-ink);
   --ss-ink-strong: var(--ss-card-ink);
-  --ss-ink-soft: color-mix(in srgb, var(--ss-card-ink) 78%, transparent);
-  --ss-ink-muted: color-mix(in srgb, var(--ss-card-ink) 62%, transparent);
+  /* Mixed towards the card's own surface rather than towards transparency, so
+     the softer roles stay opaque and their contrast can actually be measured. */
+  --ss-ink-soft: color-mix(in srgb, var(--ss-card-ink) 82%, var(--ss-surface-local, #808080));
+  --ss-ink-muted: color-mix(in srgb, var(--ss-card-ink) 68%, var(--ss-surface-local, #808080));
 }
 /* The card's own text follows the tokens above. Scoped to the card's elements
    so a nested card is never reached by its parent's rule. */
 .card[data-card-surface] :is(h3, h4) { color: var(--ss-ink); }
 .card[data-card-surface] p { color: var(--ss-ink-soft); }
-.card[data-card-ink='custom'] :is(h3, h4, p, span) { color: inherit; }
+/* No descendant colour reset: each element resolves its own role from the
+   tokens above, which is what lets a kicker stay an accent and a byline stay
+   muted on a custom card. */
 .card[data-card-ink='custom'] { color: var(--ss-ink); }
 
 /* ── Geometry ─────────────────────────────────────────────────────────── */

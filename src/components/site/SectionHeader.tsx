@@ -92,25 +92,37 @@ export function SectionHeader({ id, eyebrow, title, link, config, variant = 'sta
   const attrs = { ...headerAttributes(config), style: headerVariables(config) };
   const showEyebrow = config?.showEyebrow !== false && !!eyebrow;
   const cx = (base: string, hook?: string) => (active && hook ? `${base} ${hook}` : base);
+  /**
+   * SS-DEV-04X-P01 — the four text elements always carry their module class,
+   * configured or not, so the base colour rules in SectionHeader.module.css
+   * resolve them from the tokens of whatever surface the section paints. On the
+   * page surface those tokens hold exactly the colours the Tailwind utilities
+   * held before (stone-900/100, amber-700/500, stone-600/400, amber-700/400),
+   * so nothing changes visually; on an inverse or image band the heading,
+   * eyebrow, description and view-all link become readable with no CMS
+   * configuration at all, which the removed descendant patch rules used to do
+   * by overwriting the colour of every element underneath.
+   */
+  const ink = (base: string, hook: string) => `${base} ${hook}`;
   // An inactive header must emit no class attribute at all on the inner group:
   // className="" is not the same markup as no attribute.
   const group = active ? styles.headGroup : undefined;
 
-  const eyebrowEl = showEyebrow ? <span className={cx(eyebrowClass, styles.eyebrow)}>{eyebrow}</span> : null;
+  const eyebrowEl = showEyebrow ? <span className={ink(eyebrowClass, styles.eyebrow)}>{eyebrow}</span> : null;
   const linkEl = link
-    ? <SiteLink href={link.href} className={cx(linkClass, styles.link)}>{link.label} &rarr;</SiteLink>
+    ? <SiteLink href={link.href} className={ink(linkClass, styles.link)}>{link.label} &rarr;</SiteLink>
     : null;
 
   if (variant === 'label') {
     // A featured section's label, unchanged when nothing else is configured.
     if (!active && !description && !link) {
-      return eyebrow ? <p className={cx(`${eyebrowClass} mb-3`, styles.eyebrow)}>{eyebrow}</p> : null;
+      return eyebrow ? <p className={ink(`${eyebrowClass} mb-3`, styles.eyebrow)}>{eyebrow}</p> : null;
     }
     return (
       <div className={cx('flex items-end justify-between mb-3', styles.header)} {...attrs}>
         <div className={group}>
-          {showEyebrow && <p className={cx(eyebrowClass, styles.eyebrow)}>{eyebrow}</p>}
-          {description && <p className={cx(descriptionClass, styles.description)}>{description}</p>}
+          {showEyebrow && <p className={ink(eyebrowClass, styles.eyebrow)}>{eyebrow}</p>}
+          {description && <p className={ink(descriptionClass, styles.description)}>{description}</p>}
         </div>
         {linkEl}
       </div>
@@ -123,9 +135,9 @@ export function SectionHeader({ id, eyebrow, title, link, config, variant = 'sta
       <div className={cx(panelWrapper, styles.header)} {...attrs}>
         <div className={group}>
           {eyebrowEl}
-          <h2 id={`${id}-heading`} className={cx(panelTitleClass, styles.title)}>{title}</h2>
+          <h2 id={`${id}-heading`} className={ink(panelTitleClass, styles.title)}>{title}</h2>
         </div>
-        {description && <span className={cx(panelDescriptionClass, styles.description)}>{description}</span>}
+        {description && <span className={ink(panelDescriptionClass, styles.description)}>{description}</span>}
         {linkEl}
       </div>
     );
@@ -135,8 +147,8 @@ export function SectionHeader({ id, eyebrow, title, link, config, variant = 'sta
     <div className={cx(standardWrapper, styles.header)} {...attrs}>
       <div className={group}>
         {eyebrowEl}
-        <h2 id={`${id}-heading`} className={cx(titleClass, styles.title)}>{title}</h2>
-        {description && <p className={cx(descriptionClass, styles.description)}>{description}</p>}
+        <h2 id={`${id}-heading`} className={ink(titleClass, styles.title)}>{title}</h2>
+        {description && <p className={ink(descriptionClass, styles.description)}>{description}</p>}
       </div>
       {linkEl}
     </div>

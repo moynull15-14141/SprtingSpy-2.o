@@ -118,6 +118,8 @@
     "test:section-design-browser": "tsx server/scripts/verify-section-design-browser.ts",
     "test:section-content": "tsx server/scripts/verify-section-content.ts",
     "test:section-content-browser": "tsx server/scripts/verify-section-content-browser.ts",
+    "test:design-engine": "tsx server/scripts/verify-design-engine.ts",
+    "test:design-engine-browser": "tsx server/scripts/verify-design-engine-browser.ts",
     "test:section-presets": "tsx server/scripts/verify-section-presets.ts",
     "test:section-presets-browser": "tsx server/scripts/verify-section-presets-browser.ts",
     "test:edition-timeline": "tsx server/scripts/verify-edition-timeline.ts",

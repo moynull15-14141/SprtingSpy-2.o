@@ -24,6 +24,7 @@
 import type React from 'react';
 import type { SectionCards } from '../../lib/siteExperience/types';
 import styles from './CardAppearance.module.css';
+import { readableInk, LIGHT_INK } from '../../lib/siteExperience/contrast';
 
 export interface CardAppearance {
   /** Appended to the card's existing class list; empty when nothing is configured. */
@@ -65,6 +66,9 @@ export function cardAppearance(cards?: SectionCards): CardAppearance {
     className: styles.card,
     attrs: {
       'data-card-surface': cards.surfaceColor ? 'custom' : cards.surface,
+      /* SS-DEV-04X-P01: a custom card colour classifies itself, so its text is
+         readable with nothing else configured. */
+      'data-card-tone': cards.surfaceColor ? (readableInk(cards.surfaceColor) === LIGHT_INK ? 'dark' : 'light') : undefined,
       'data-card-ink': cards.textColor ? 'custom' : undefined,
       'data-card-padding': cards.padding,
       'data-card-border': cards.borderColor ? 'custom' : cards.border,

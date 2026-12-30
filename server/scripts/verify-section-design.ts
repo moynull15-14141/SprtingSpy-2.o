@@ -91,8 +91,16 @@ function main() {
     t(`surface role ${kind} is accepted`, same(got.background, bg), JSON.stringify(got));
   }
   for (const gradient of BACKGROUND_GRADIENTS) {
+    /* SS-DEV-04X-P01 added `custom`, the one gradient that is not self
+       contained: it carries its own two stops, and is checked just below. */
+    if (gradient === 'custom') continue;
     const bg: SectionBackground = { kind: 'surface', gradient };
     t(`gradient ${gradient} is accepted`,
+      same(out<SectionContainer>(doc(articles({ container: { background: bg } })), 'container').background, bg));
+  }
+  {
+    const bg: SectionBackground = { kind: 'surface', gradient: 'custom', gradientFrom: '#111111', gradientTo: '#222222' };
+    t('gradient custom is accepted with both of its stops',
       same(out<SectionContainer>(doc(articles({ container: { background: bg } })), 'container').background, bg));
   }
   rejects('an unknown surface role is rejected', doc(articles({ container: { background: { kind: 'neon' } } })), 'background.kind');
@@ -183,9 +191,19 @@ function main() {
     ['sportsGrid', sportsGrid(), SPORT_TILE_FIELDS, ['showVenue', 'showAuthor', 'aspect']],
     ['upcomingEditions', editions(), EDITION_CARD_FIELDS, ['showTagline', 'showExcerpt', 'variant']],
   ];
+  /* SS-DEV-04X-P01 added enumerated and colour card fields, so a sample value
+     is needed per field; everything still unlisted is a visibility flag. */
+  const SAMPLE: Record<string, unknown> = {
+    presentation: 'editorial', aspect: 'square',
+    surface: 'raised', surfaceColor: '#102030', textColor: '#f5f5f4',
+    padding: 'normal', border: 'hairline', borderColor: '#334455', radius: 'md', shadow: 'sm', gap: 'normal',
+    titleSize: 'md', titleWeight: 'bold', bodySize: 'sm', lineHeight: 'snug',
+    metaLayout: 'stacked', metaAlign: 'start',
+    focalX: 50, focalY: 50,
+  };
   for (const [name, fixture, supported, unsupported] of allow) {
     const body: Obj = {};
-    for (const k of supported) body[k] = k === 'presentation' ? 'editorial' : k === 'variant' ? (name === 'featuredEvents' ? 'overlay' : 'standard') : k === 'aspect' ? 'square' : false;
+    for (const k of supported) body[k] = k === 'variant' ? (name === 'featuredEvents' ? 'overlay' : 'standard') : k in SAMPLE ? SAMPLE[k] : false;
     t(`${name} accepts exactly its own card fields`, !err(doc({ ...fixture, cards: body })), err(doc({ ...fixture, cards: body })) ?? '');
     for (const k of unsupported) {
       rejects(`${name} rejects the unrelated card field ${k}`, doc({ ...fixture, cards: { [k]: false } }), 'cards');
