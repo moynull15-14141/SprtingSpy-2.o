@@ -6,6 +6,8 @@
  *   POST   /:area/schedule           { at } publish the draft later                 same as publish
  *   DELETE /:area/schedule           cancel a scheduled change                     same as publish
  *   POST   /:area/discard            drop unpublished changes                       Admin, Editor
+ *   GET    /custom-presets           the saved design presets                      Admin, Editor
+ *   PUT    /custom-presets           replace them { document }                      Admin, Editor
  *   POST   /preview                  { enabled } preview drafts on the public site  Admin, Editor
  *   POST   /homepage/resolve         { document } resolve an UNSAVED homepage draft   Admin, Editor
  *
@@ -20,6 +22,7 @@ import { ADMIN_ONLY_PUBLISH, SITE_AREAS, type SiteArea } from '../src/lib/siteEx
 import { SITE_PREVIEW_COOKIE } from '../src/lib/siteExperience/preview';
 import { areaStates, cancelSchedule, discardDraft, publish, saveDraft, schedule, SiteExperienceError } from './siteExperience';
 import { previewHomepage } from './siteExperiencePreview';
+import { readCustomPresets, writeCustomPresets } from './customPresets';
 import { createRateLimiter } from './rateLimit';
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
@@ -52,6 +55,16 @@ export function siteExperienceRouter(getLookup: () => AuthLookup) {
   };
 
   router.get('/', staff, wrap(async (_req, res) => res.json({ areas: await areaStates() })));
+
+  /* SS-DEV-04X-P02 — custom design presets. Shared by every authorised
+     editor and durable across sessions; appearance only, so nothing here can
+     publish, schedule or alter what a section shows. */
+  router.get('/custom-presets', staff, wrap(async (_req, res) => res.json(await readCustomPresets())));
+
+  router.put('/custom-presets', staff, wrap(async (req, res) => {
+    if (!onlyKeys(req.body, ['document']) || !('document' in req.body)) return res.status(400).json({ error: 'Send { document }.' });
+    return res.json(await writeCustomPresets(req.body.document, actor(req)));
+  }));
 
   router.put('/:area/draft', staff, wrap(async (req, res) => {
     const area = areaParam(req, res); if (!area) return;

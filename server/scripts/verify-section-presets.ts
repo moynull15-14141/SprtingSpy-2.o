@@ -138,7 +138,20 @@ t('the lead-grid layout is offered a gap but no column count',
     return !a.grid?.columns && a.grid?.gap === 'tight'; })());
 t('the card grid layout keeps the column count',
   presetFor(SAMPLES.find(([n]) => n === 'articles/grid')![1], SECTION_PRESETS.find((p) => p.id === 'compact-news')!).grid?.columns === 4);
-t('an ad placement is offered no preset at all', presetsFor(SAMPLES.find(([n]) => n === 'adSlot')![1]).length <= 1);
+/*
+ * SS-DEV-04X-P02 §7: an ad placement now takes a frame of its own — spacing,
+ * width, border, radius and shadow — so a preset may dress that frame. What it
+ * must never do is reach inside the slot: no card, grid or header values, and
+ * nothing that changes delivery. The ad itself is still rendered by AdSlot.
+ */
+t('an ad placement is offered presets that dress its frame and nothing inside it',
+  (() => {
+    const ad = SAMPLES.find(([n]) => n === 'adSlot')![1];
+    return SECTION_PRESETS.every((p) => {
+      const a = presetFor(ad, p);
+      return !a.cards && !a.grid && !a.header && Object.keys(a.container ?? {}).every((k) => k !== 'measure');
+    });
+  })());
 t('an intro banner is offered only the presets that set spacing it accepts',
   (() => { const intro = SAMPLES.find(([n]) => n === 'intro')![1];
     const offered = presetsFor(intro).map((p) => p.id);

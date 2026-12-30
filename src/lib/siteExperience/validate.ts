@@ -11,7 +11,8 @@ import {
   type SectionContainer, CONTAINER_WIDTHS, CONTAINER_ALIGNMENTS, CONTAINER_SPACES, CONTAINER_PADDINGS, CONTAINER_BORDERS, CONTAINER_RADII, CONTAINER_SHADOWS, INTRO_CONTAINER_FIELDS, NO_CONTAINER_TYPES,
   type SectionHeaderConfig, HEADER_LAYOUTS, HEADER_SIZES, HEADER_FONTS, HEADER_ALIGNMENTS, HEADER_TEXT_ROLES, HEADER_ACCENT_ROLES,
   FEATURED_HEADER_FIELDS, ARTICLES_HEADER_FIELDS, EVENT_HEADER_FIELDS, NO_HEADER_TYPES,
-  type SectionBackground, type SectionCards, type SectionGrid, type SectionMobile, type SectionResponsive,
+  ALL_CARD_FIELDS, ALL_CARD_VARIANTS, ALL_HEADER_FIELDS, MAX_CUSTOM_PRESETS,
+  type CustomPresetsConfig, type SectionBackground, type SectionCards, type SectionGrid, type SectionMobile, type SectionResponsive,
   BACKGROUND_KINDS, BACKGROUND_GRADIENTS, CARD_PRESENTATIONS, CARD_VARIANTS, CARD_ASPECTS, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS, TABLET_COLUMNS,
   GRADIENT_DIRECTIONS, BORDER_WIDTHS, CARD_SURFACES, CARD_PADDINGS, CARD_BORDERS, CARD_RADII, CARD_SHADOWS, CARD_GAPS,
   META_LAYOUTS, META_ALIGNMENTS, TEXT_SIZES, TEXT_WEIGHTS, LINE_HEIGHTS, TEXT_MEASURES, TEXT_COLOR_ROLES, HEX_COLOR,
@@ -681,6 +682,53 @@ function section(v: unknown, path: string): HomeSection {
     }
     case 'adSlot': { const { o, ...b } = base(['slot']); return { ...b, type, slot: oneOf(o.slot, `${path}.slot`, ['HOMEPAGE_TOP', 'HOMEPAGE_MIDDLE'] as const) }; }
   }
+}
+
+
+/**
+ * SS-DEV-04X-P02 — the stored custom presets document.
+ *
+ * Validated against the union of every section type's fields, because a
+ * preset may be saved from one type and applied to another; `applyAppearance`
+ * narrows it to the destination at apply time and reports what it dropped.
+ * The document holds appearance only: there is no id, type, content,
+ * selection or link in the shape, so nothing here can carry content between
+ * sections.
+ */
+export function validateCustomPresets(v: unknown): CustomPresetsConfig {
+  const root = obj(v, 'presets', ['items']);
+  const raw = root.items;
+  if (!Array.isArray(raw)) fail('presets.items', 'must be a list');
+  const list = raw as unknown[];
+  if (list.length > MAX_CUSTOM_PRESETS) fail('presets.items', `holds at most ${MAX_CUSTOM_PRESETS} presets`);
+  const seen = new Set<string>();
+  const items = list.map((item, i) => {
+    const path = `presets.items[${i}]`;
+    // The stamps are written by the server on save, so a preset sent by the
+    // editor carries only its id, name and appearance.
+    const o = objOpt(item, path, ['id', 'name', 'appearance'], ['updatedBy', 'updatedAt']);
+    const presetId = id(o.id, `${path}.id`);
+    if (seen.has(presetId)) fail(`${path}.id`, 'is used by another preset');
+    seen.add(presetId);
+    const a = objOpt(o.appearance, `${path}.appearance`, [], ['container', 'header', 'cards', 'grid', 'tablet', 'mobile']);
+    const has = (k: string) => Object.hasOwn(a, k);
+    const appearance = {
+      ...(has('container') ? { container: sectionContainer(a.container, `${path}.appearance.container`, CONTAINER_FIELDS) } : {}),
+      ...(has('header') ? { header: sectionHeader(a.header, `${path}.appearance.header`, ALL_HEADER_FIELDS as readonly (keyof SectionHeaderConfig)[]) } : {}),
+      ...(has('cards') ? { cards: sectionCards(a.cards, `${path}.appearance.cards`, ALL_CARD_FIELDS as readonly (keyof SectionCards)[], ALL_CARD_VARIANTS) } : {}),
+      ...(has('grid') ? { grid: sectionGrid(a.grid, `${path}.appearance.grid`) } : {}),
+      ...(has('tablet') ? { tablet: sectionResponsive(a.tablet, `${path}.appearance.tablet`, MOBILE_FIELDS, 'tablet') } : {}),
+      ...(has('mobile') ? { mobile: sectionResponsive(a.mobile, `${path}.appearance.mobile`, MOBILE_FIELDS, 'mobile') } : {}),
+    };
+    return {
+      id: presetId,
+      name: text(o.name, `${path}.name`, 60, true),
+      appearance,
+      ...(o.updatedBy === undefined ? {} : { updatedBy: text(o.updatedBy, `${path}.updatedBy`, 120) }),
+      ...(o.updatedAt === undefined ? {} : { updatedAt: text(o.updatedAt, `${path}.updatedAt`, 40) }),
+    };
+  });
+  return { items };
 }
 
 export function validateHomepage(v: unknown): HomepageConfig {

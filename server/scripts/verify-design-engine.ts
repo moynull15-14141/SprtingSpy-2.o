@@ -10,7 +10,11 @@
  *
  * No database at all: pure validation, leaving no residue.
  */
-import { checkDocument } from '../../src/lib/siteExperience/validate';
+import { checkDocument, validateCustomPresets, ConfigError } from '../../src/lib/siteExperience/validate';
+import {
+  appearanceDiff, appearanceSize, applyAppearance, clearAllAppearance, clearAppearanceField,
+  clearAppearanceGroup, duplicateSection, extractAppearance, hasAppearance, narrowAppearance,
+} from '../../src/lib/siteExperience/appearance';
 import { SECTION_PRESETS, applyPreset, clearAppearance, presetFor } from '../../src/lib/siteExperience/presets';
 import { cardFieldsFor, headerFieldsFor, containerFieldsFor, mobileFieldsFor, tabletFieldsFor } from '../../src/lib/siteExperience/applicability';
 import { contrastRatio, judgeContrast, readableInk, SURFACE_COLORS, AA_NORMAL } from '../../src/lib/siteExperience/contrast';
@@ -245,6 +249,104 @@ for (const [role, pair] of Object.entries(SURFACE_COLORS)) {
     const ink = readableInk(bg);
     const r = contrastRatio(ink, bg) ?? 0;
     check(r >= AA_NORMAL, `the ${role} surface (${theme}) has a readable automatic ink`, `${ink} on ${bg} = ${r.toFixed(2)}:1`);
+  }
+}
+
+
+// ── 10. SS-DEV-04X-P02 §4: the design-reuse contract ──────────────────────
+{
+  const dressed = articles({
+    container: { width: 'wide', background: { kind: 'inverse' } },
+    header: { align: 'center' },
+    cards: { variant: 'lead', surface: 'raised', showAuthor: false },
+    grid: { columns: 3, gap: 'loose' },
+    tablet: { columns: 2 },
+    mobile: { columns: 1, hidden: true },
+  }) as HomeSection;
+
+  // Extraction sees every group and nothing outside them.
+  const a = extractAppearance(dressed);
+  check(hasAppearance(a) && appearanceSize(a) === 11,
+    'an appearance is read back control by control across all six groups', String(appearanceSize(a)));
+  check(!('source' in (a as object)) && !('id' in (a as object)) && !('count' in (a as object)),
+    'an extracted appearance carries no content, id or selection');
+
+  // Copy → paste onto another section of the same type changes appearance only.
+  const plain = articles({ title: 'Other', source: { mode: 'manual', auto: { kind: 'latest' }, articleIds: ['x'] }, count: 9 }) as HomeSection;
+  const pasted = applyAppearance(plain, a);
+  check(pasted.dropped.length === 0, 'pasting between two sections of one type drops nothing', pasted.dropped.join(','));
+  check(JSON.stringify(extractAppearance(pasted.section)) === JSON.stringify(a), 'the pasted appearance matches the copy exactly');
+  const kept = pasted.section as unknown as Record<string, unknown>;
+  check(kept.id === 'news' && kept.title === 'Other' && kept.count === 9
+    && JSON.stringify(kept.source) === JSON.stringify((plain as unknown as Record<string, unknown>).source),
+    'pasting appearance leaves the id, wording, item count and article selection untouched');
+  check(ok([pasted.section]).ok, 'a pasted appearance still validates');
+
+  // Cross-type reuse is narrowed, and what it drops is reported.
+  const toTiles = applyAppearance({ id: 'tiles', type: 'sportsGrid', enabled: true, eyebrow: '', title: 'Sports' } as HomeSection, a);
+  check(toTiles.dropped.includes('cards.variant'),
+    'an article card style is dropped when the appearance is reused on sport tiles', toTiles.dropped.join(','));
+  check(ok([toTiles.section]).ok, 'the narrowed cross-type appearance validates');
+  const events2 = applyAppearance(events(), { cards: { variant: 'lead' } } as never);
+  check(events2.dropped.includes('cards.variant'),
+    'an article variant is dropped on an event section even though both accept the key');
+  const events3 = applyAppearance(events(), { cards: { variant: 'overlay' } } as never);
+  check(events3.dropped.length === 0 && ok([events3.section]).ok,
+    'an event dress is kept when it is reused on another event section');
+
+  // Resets.
+  check(appearanceSize(extractAppearance(clearAppearanceField(dressed, 'grid', 'gap'))) === 10,
+    'resetting one control leaves the rest of its group in place');
+  const noGrid = clearAppearanceGroup(dressed, 'grid');
+  check(!('grid' in (noGrid as object)) && appearanceSize(extractAppearance(noGrid)) === 9,
+    'resetting one group removes the key outright');
+  const bare = clearAllAppearance(dressed);
+  check(!hasAppearance(extractAppearance(bare)), 'resetting the whole appearance clears every group');
+  check(JSON.stringify(bare) === JSON.stringify(articles()), 'a fully reset section is byte-identical to one never configured');
+
+  // The change summary.
+  const changes = appearanceDiff(extractAppearance(dressed), { grid: { columns: 2 } });
+  const byField = Object.fromEntries(changes.map((c) => [`${c.group}.${c.field}`, c.kind]));
+  check(byField['grid.columns'] === 'changed' && byField['grid.gap'] === 'removed' && byField['cards.variant'] === 'removed',
+    'the change summary names every control a preset would replace or clear', JSON.stringify(byField));
+  check(appearanceDiff(a, a).length === 0, 'applying the appearance a section already has reports no change');
+
+  // Duplication.
+  const ids = ['news', 'news-copy'];
+  const copy = duplicateSection(dressed, ids);
+  check(copy.id === 'news-copy-2', 'a duplicate takes the first id not already in the document', copy.id);
+  check(JSON.stringify({ ...copy, id: 'news' }) === JSON.stringify(dressed), 'a duplicate differs from its original in its id alone');
+  check(ok([dressed, copy]).ok, 'a document holding a section and its duplicate validates');
+  const twice = duplicateSection(copy, [...ids, copy.id]);
+  check(twice.id !== copy.id && !ids.includes(twice.id), 'duplicating a duplicate collides with nothing', twice.id);
+
+  // Narrowing never invents a value.
+  const narrowed = narrowAppearance({ container: { width: 'wide' }, cards: { surface: 'raised' } }, 'adSlot');
+  check(!hasAppearance(narrowed.appearance) || Object.keys(narrowed.appearance).length === 1,
+    'an ad placement takes the frame and nothing that reaches inside it', JSON.stringify(narrowed));
+}
+
+// ── 11. SS-DEV-04X-P02 §4: custom preset storage validates like a document ─
+{
+  const good = {
+    items: [{ id: 'preset-abc', name: 'House dark band', appearance: { container: { background: { kind: 'inverse' } }, cards: { surface: 'raised' } } }],
+  };
+  let parsed: unknown = null;
+  try { parsed = validateCustomPresets(good); } catch (e) { parsed = e; }
+  check(!(parsed instanceof Error), 'a well-formed preset document validates', String(parsed));
+  const hostile: [string, unknown][] = [
+    ['a preset with no id', { items: [{ name: 'x', appearance: {} }] }],
+    ['a preset with no name', { items: [{ id: 'p', appearance: {} }] }],
+    ['an unknown appearance group', { items: [{ id: 'p', name: 'x', appearance: { nonsense: { a: 1 } } }] }],
+    ['an unknown control', { items: [{ id: 'p', name: 'x', appearance: { cards: { nonsense: 'y' } } }] }],
+    ['a value outside the vocabulary', { items: [{ id: 'p', name: 'x', appearance: { cards: { surface: 'neon' } } }] }],
+    ['an unknown top-level key', { items: [], extra: 1 }],
+    ['a preset that is not an object', { items: ['x'] }],
+  ];
+  for (const [what, value] of hostile) {
+    let threw = false;
+    try { validateCustomPresets(value); } catch (e) { threw = e instanceof ConfigError; }
+    check(threw, `the preset store rejects ${what}`);
   }
 }
 

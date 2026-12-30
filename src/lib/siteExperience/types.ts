@@ -387,6 +387,11 @@ export const EVENT_CARD_FIELDS = ['variant', 'aspect', 'showImage', 'showDescrip
 export const SPORT_TILE_FIELDS = ['showTagline', 'showEventCount', 'showArticleCount', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
 export const EDITION_CARD_FIELDS = ['showVenue', 'showPurse', 'showDates', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
 /** SS-DEV-04D: a timeline card is an edition card that can also carry editorial photography. */
+/**
+ * SS-DEV-04X-P02 — every card field any type accepts, for a stored custom
+ * preset. A preset may be saved from one type and applied to another, so it is
+ * validated against the union and narrowed to the destination on apply.
+ */
 export const TIMELINE_CARD_FIELDS = ['showImage', 'aspect', 'showVenue', 'showPurse', 'showDates', ...CARD_APPEARANCE_FIELDS, ...CARD_META_FIELDS] as const;
 
 /* ── SS-DEV-03D: grid and responsive ───────────────────────────────────────
@@ -799,3 +804,43 @@ export const ADMIN_ONLY_PUBLISH: SiteArea[] = ['navigation', 'footer'];
 /** True when an item with an optional window is live at `now`. */
 export const inWindow = (item: { startAt: string | null; endAt: string | null }, now = Date.now()) =>
   (!item.startAt || Date.parse(item.startAt) <= now) && (!item.endAt || Date.parse(item.endAt) > now);
+
+// ── Custom design presets (SS-DEV-04X-P02) ──
+/**
+ * An editor's saved appearance, available to every authorised editor and
+ * durable across sessions. Stored as one validated JSON document in the
+ * existing SiteExperience table under the reserved key `presets`, so there is
+ * no schema change and no migration: the same row shape, the same permissions
+ * and the same save path as every other site document.
+ *
+ * A preset holds appearance only. It carries no section id, no section type,
+ * no content, no selection and no link, so applying one cannot alter what a
+ * section shows — only how it looks.
+ */
+export const ALL_CARD_FIELDS = [...new Set<string>([
+  ...ARTICLE_CARD_FIELDS, ...EVENT_CARD_FIELDS, ...SPORT_TILE_FIELDS, ...EDITION_CARD_FIELDS, ...TIMELINE_CARD_FIELDS,
+])] as readonly string[];
+export const ALL_HEADER_FIELDS = [...new Set<string>([
+  ...HEADER_FIELDS, ...FEATURED_HEADER_FIELDS, ...ARTICLES_HEADER_FIELDS, ...EVENT_HEADER_FIELDS,
+])] as readonly string[];
+export const ALL_CARD_VARIANTS = [...new Set<string>([...CARD_VARIANTS, ...EVENT_CARD_VARIANTS])] as readonly string[];
+
+export const PRESET_AREA = 'presets';
+export const MAX_CUSTOM_PRESETS = 40;
+export interface CustomPreset {
+  id: string;
+  name: string;
+  /** The six appearance groups, validated against the union of every type. */
+  appearance: {
+    container?: SectionContainer;
+    header?: SectionHeaderConfig;
+    cards?: SectionCards;
+    grid?: SectionGrid;
+    tablet?: SectionResponsive;
+    mobile?: SectionMobile;
+  };
+  /** Who last wrote it, and when — shown in the picker, never used for access. */
+  updatedBy?: string;
+  updatedAt?: string;
+}
+export interface CustomPresetsConfig { items: CustomPreset[] }

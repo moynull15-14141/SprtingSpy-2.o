@@ -3,7 +3,7 @@
 /** Area editors for the Site Experience Control Center (PHASE F.1). Each edits one draft document. */
 
 import React, { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Copy, Plus } from 'lucide-react';
 import { useApp } from '../../../context/AppContext';
 import { pagePath } from '../../../lib/pages';
 import { IntroAppearanceEditor } from './IntroAppearanceEditor';
@@ -13,7 +13,7 @@ import {
   type AnnouncementsConfig, type ArticleSource, type AutoSource, type BlocksConfig, type FooterConfig, type GlobalBlock,
   type HomeSection, type HomepageConfig, type NavigationConfig, type SocialPlatform,
 } from '../../../lib/siteExperience/types';
-import { ArticlePicker, DateTimeField, LinkFields, Pill, RowControls, Select, Text, Toggle, inputClass, labelClass, move, newId } from './fields';
+import { ArticlePicker, DateTimeField, LinkFields, Pill, RowControls, Select, Text, Toggle, iconBtn, inputClass, labelClass, move, newId } from './fields';
 import { DataFetcherEditor } from './DataFetcherEditor';
 import { SectionPreview } from './SectionPreview';
 import { SectionAppearanceEditor } from './SectionAppearanceEditor';
@@ -22,6 +22,9 @@ import { SectionDesignEditor } from './SectionDesignEditor';
 import { SectionContentEditor } from './SectionContentEditor';
 import { SectionPresetPicker } from './SectionPresetPicker';
 import { HomepageVisualPreview } from './HomepageVisualPreview';
+import { SectionAppearanceToolbar, useAppearanceClipboard } from './SectionAppearanceToolbar';
+import { useCustomPresets } from './useCustomPresets';
+import { duplicateSection } from '../../../lib/siteExperience/appearance';
 import { useHomepagePreview } from './SectionPreview';
 
 const card = 'rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-950';
@@ -158,6 +161,18 @@ export function HomepageEditor({ value, onChange, blocks, unsaved = false }: { v
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<HomeSection['type']>('articles');
   const setAt = (i: number, s: HomeSection) => onChange({ sections: value.sections.map((x, j) => (j === i ? s : x)) });
+  /*
+   * SS-DEV-04X-P02 §4 — the copy held between sections, and the saved presets,
+   * fetched once for the whole editor rather than once per open section.
+   */
+  const [clip, setClip] = useAppearanceClipboard();
+  const presets = useCustomPresets();
+  /** A copy of one section, placed directly beneath it with an id of its own. */
+  const duplicate = (i: number) => {
+    const copy = duplicateSection(value.sections[i], value.sections.map((x) => x.id));
+    onChange({ sections: [...value.sections.slice(0, i + 1), copy, ...value.sections.slice(i + 1)] });
+    setOpen(copy.id);
+  };
   // SS-DEV-03F: one resolve for the whole page, shared by the visual preview.
   // The per-section content and article previews keep their own, as before.
   const visual = useHomepagePreview(value, { eager: false });
@@ -175,6 +190,7 @@ export function HomepageEditor({ value, onChange, blocks, unsaved = false }: { v
                 <span className="block truncate text-[11px] text-stone-500 dark:text-stone-400">{sectionSummary(s)}</span>
               </button>
               <Toggle label={s.enabled ? 'Visible' : 'Hidden'} checked={s.enabled} onChange={(enabled) => setAt(i, { ...s, enabled })} />
+              <button type="button" className={iconBtn} onClick={() => duplicate(i)} aria-label={`Duplicate ${SECTION_LABEL[s.type]}`} title="Duplicate this section"><Copy size={15} /></button>
               <RowControls index={i} count={value.sections.length} label={SECTION_LABEL[s.type]} onMove={(to) => onChange({ sections: move(value.sections, i, to) })} onRemove={() => onChange({ sections: value.sections.filter((_, j) => j !== i) })} />
             </div>
             {open === s.id && (
@@ -182,6 +198,9 @@ export function HomepageEditor({ value, onChange, blocks, unsaved = false }: { v
                 <SectionFields s={s} blocks={blocks} document={value} unsaved={unsaved} set={(n) => setAt(i, n)} />
                 {/* SS-DEV-03F: appearance presets, above the groups they fill in. */}
                 <SectionPresetPicker section={s} onChange={(n) => setAt(i, n)} />
+                {/* SS-DEV-04X-P02: copy, paste, saved presets and resets. */}
+                <SectionAppearanceToolbar section={s} onChange={(n) => setAt(i, n)} presets={presets}
+                  clipboard={clip} onCopy={setClip} sectionLabel={SECTION_LABEL[s.type]} />
                 {/* SS-DEV-03E: content selection for the three entity sections. */}
                 <SectionContentEditor section={s} document={value} unsaved={unsaved} onChange={(n) => setAt(i, n)} />
                 {/* SS-DEV-03C: shared heading and header controls, collapsed, where supported. */}
