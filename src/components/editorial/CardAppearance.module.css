@@ -140,3 +140,54 @@
 .card[data-line-height='snug'] :is(p, h3, h4) { line-height: 1.3; }
 .card[data-line-height='normal'] :is(p, h3, h4) { line-height: 1.5; }
 .card[data-line-height='relaxed'] :is(p, h3, h4) { line-height: 1.75; }
+
+/* ── SS-DEV-04X-P02: breakpoint overrides ──────────────────────────────────
+ * The same card controls, applied in two disjoint media queries. A tablet
+ * value stops at 639px and a phone value stops at 640px, so neither reaches
+ * the other. The metadata layout overrides live in EventCard.module.css,
+ * beside the rules they override. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .card[data-tablet-card-padding='compact'] { padding: 0.75rem; }
+  .card[data-tablet-card-padding='normal'] { padding: 1.25rem; }
+  .card[data-tablet-card-padding='spacious'] { padding: 2rem; }
+  .card[data-tablet-card-gap='tight'] { gap: 0.375rem; }
+  .card[data-tablet-card-gap='normal'] { gap: 0.75rem; }
+  .card[data-tablet-card-gap='loose'] { gap: 1.25rem; }
+  .card[data-tablet-title-size='xs'] :is(h3, h4) { font-size: 0.875rem; }
+  .card[data-tablet-title-size='sm'] :is(h3, h4) { font-size: 1rem; }
+  .card[data-tablet-title-size='md'] :is(h3, h4) { font-size: 1.125rem; }
+  .card[data-tablet-title-size='lg'] :is(h3, h4) { font-size: 1.375rem; }
+  .card[data-tablet-title-size='xl'] :is(h3, h4) { font-size: 1.75rem; }
+  .card[data-tablet-body-size='xs'] p { font-size: 0.6875rem; }
+  .card[data-tablet-body-size='sm'] p { font-size: 0.75rem; }
+  .card[data-tablet-body-size='md'] p { font-size: 0.875rem; }
+  .card[data-tablet-body-size='lg'] p { font-size: 1rem; }
+  .card[data-tablet-body-size='xl'] p { font-size: 1.125rem; }
+  .card[data-tablet-line-height='tight'] :is(p, h3, h4) { line-height: 1.15; }
+  .card[data-tablet-line-height='snug'] :is(p, h3, h4) { line-height: 1.3; }
+  .card[data-tablet-line-height='normal'] :is(p, h3, h4) { line-height: 1.5; }
+  .card[data-tablet-line-height='relaxed'] :is(p, h3, h4) { line-height: 1.75; }
+}
+
+@media (max-width: 639px) {
+  .card[data-mobile-card-padding='compact'] { padding: 0.75rem; }
+  .card[data-mobile-card-padding='normal'] { padding: 1.25rem; }
+  .card[data-mobile-card-padding='spacious'] { padding: 2rem; }
+  .card[data-mobile-card-gap='tight'] { gap: 0.375rem; }
+  .card[data-mobile-card-gap='normal'] { gap: 0.75rem; }
+  .card[data-mobile-card-gap='loose'] { gap: 1.25rem; }
+  .card[data-mobile-title-size='xs'] :is(h3, h4) { font-size: 0.875rem; }
+  .card[data-mobile-title-size='sm'] :is(h3, h4) { font-size: 1rem; }
+  .card[data-mobile-title-size='md'] :is(h3, h4) { font-size: 1.125rem; }
+  .card[data-mobile-title-size='lg'] :is(h3, h4) { font-size: 1.375rem; }
+  .card[data-mobile-title-size='xl'] :is(h3, h4) { font-size: 1.75rem; }
+  .card[data-mobile-body-size='xs'] p { font-size: 0.6875rem; }
+  .card[data-mobile-body-size='sm'] p { font-size: 0.75rem; }
+  .card[data-mobile-body-size='md'] p { font-size: 0.875rem; }
+  .card[data-mobile-body-size='lg'] p { font-size: 1rem; }
+  .card[data-mobile-body-size='xl'] p { font-size: 1.125rem; }
+  .card[data-mobile-line-height='tight'] :is(p, h3, h4) { line-height: 1.15; }
+  .card[data-mobile-line-height='snug'] :is(p, h3, h4) { line-height: 1.3; }
+  .card[data-mobile-line-height='normal'] :is(p, h3, h4) { line-height: 1.5; }
+  .card[data-mobile-line-height='relaxed'] :is(p, h3, h4) { line-height: 1.75; }
+}

@@ -280,3 +280,27 @@
   .card[data-aspect='4-3'] { aspect-ratio: 4 / 3; }
   .card[data-aspect='16-9'] { aspect-ratio: 16 / 9; }
 }
+
+/* ── SS-DEV-04X-P02: metadata layout per breakpoint ────────────────────────
+ * The card root carries the override; the rows it owns respond. Two disjoint
+ * media queries, so a tablet choice never reaches a phone. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  [data-tablet-meta-layout='stacked'] .metaRow,
+  [data-tablet-meta-layout='wrapped'] .metaRow { flex-direction: column; align-items: flex-start; gap: 0.0625rem; }
+  [data-tablet-meta-layout='stacked'] .metaValue,
+  [data-tablet-meta-layout='wrapped'] .metaValue { text-align: left; }
+  [data-tablet-meta-layout='inline'] .metaRow { flex-direction: row; align-items: baseline; }
+  [data-tablet-meta-layout='inline'] .metaValue { text-align: right; }
+  [data-tablet-meta-align='start'] .metaRow { justify-content: flex-start; }
+  [data-tablet-meta-align='end'] .metaRow { justify-content: flex-end; }
+}
+@media (max-width: 639px) {
+  [data-mobile-meta-layout='stacked'] .metaRow,
+  [data-mobile-meta-layout='wrapped'] .metaRow { flex-direction: column; align-items: flex-start; gap: 0.0625rem; }
+  [data-mobile-meta-layout='stacked'] .metaValue,
+  [data-mobile-meta-layout='wrapped'] .metaValue { text-align: left; }
+  [data-mobile-meta-layout='inline'] .metaRow { flex-direction: row; align-items: baseline; }
+  [data-mobile-meta-layout='inline'] .metaValue { text-align: right; }
+  [data-mobile-meta-align='start'] .metaRow { justify-content: flex-start; }
+  [data-mobile-meta-align='end'] .metaRow { justify-content: flex-end; }
+}

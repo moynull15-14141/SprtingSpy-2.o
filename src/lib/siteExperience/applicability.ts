@@ -14,15 +14,18 @@
 import {
   ARTICLE_CARD_FIELDS, ARTICLES_HEADER_FIELDS, BLOCK_MOBILE_FIELDS, CARD_VARIANTS, EDITION_CARD_FIELDS, EVENT_CARD_FIELDS, EVENT_CARD_VARIANTS,
   EVENT_HEADER_FIELDS, FEATURED_HEADER_FIELDS, GRID_FIELDS, INTRO_CONTAINER_FIELDS, INTRO_MOBILE_FIELDS,
-  MOBILE_FIELDS, NO_CARD_TYPES, NO_CONTAINER_TYPES, NO_GRID_TYPES, NO_HEADER_TYPES, SPORT_TILE_FIELDS, TIMELINE_CARD_FIELDS,
-  type HomeSectionType, type SectionCards, type SectionContainer, type SectionGrid, type SectionHeaderConfig, type SectionMobile,
+  AD_CONTAINER_FIELDS, AD_RESPONSIVE_FIELDS, MOBILE_FIELDS, NO_CARD_TYPES, NO_CONTAINER_TYPES, NO_GRID_TYPES, NO_HEADER_TYPES, SPORT_TILE_FIELDS, TIMELINE_CARD_FIELDS,
+  type HomeSectionType, type SectionCards, type SectionResponsive, type SectionContainer, type SectionGrid, type SectionHeaderConfig, type SectionMobile,
 } from './types';
 
 /** Every container field. An intro banner takes only the spacing pair. */
 export const CONTAINER_FIELDS = ['background', 'width', 'align', 'spaceAbove', 'spaceBelow', 'padding', 'border', 'radius', 'shadow', 'borderColor', 'borderWidth', 'measure'] as const;
 
 export const containerFieldsFor = (type: HomeSectionType): readonly (keyof SectionContainer)[] =>
-  (NO_CONTAINER_TYPES as readonly string[]).includes(type) ? [] : type === 'intro' ? INTRO_CONTAINER_FIELDS : CONTAINER_FIELDS;
+  (NO_CONTAINER_TYPES as readonly string[]).includes(type) ? []
+    : type === 'adSlot' ? AD_CONTAINER_FIELDS
+    : type === 'intro' ? INTRO_CONTAINER_FIELDS
+    : CONTAINER_FIELDS;
 
 export function headerFieldsFor(type: HomeSectionType): readonly (keyof SectionHeaderConfig)[] {
   if ((NO_HEADER_TYPES as readonly string[]).includes(type)) return [];
@@ -56,10 +59,19 @@ export const gridFieldsFor = (type: HomeSectionType): readonly (keyof SectionGri
 
 export function mobileFieldsFor(type: HomeSectionType): readonly (keyof SectionMobile)[] {
   if ((NO_CONTAINER_TYPES as readonly string[]).includes(type)) return [];
+  if (type === 'adSlot') return AD_RESPONSIVE_FIELDS;
   if (type === 'intro') return INTRO_MOBILE_FIELDS;
   if (type === 'block') return BLOCK_MOBILE_FIELDS;
   return MOBILE_FIELDS;
 }
+
+/**
+ * SS-DEV-04X-P02 — the tablet group takes exactly what the mobile group takes,
+ * minus the column counts a phone allows but a tablet does not (a tablet may
+ * show three). One table, so neither breakpoint can drift from the other.
+ */
+export const tabletFieldsFor = (type: HomeSectionType): readonly (keyof SectionResponsive)[] =>
+  mobileFieldsFor(type);
 
 /**
  * Fields a section's item LAYOUT rejects, over and above its type. The card

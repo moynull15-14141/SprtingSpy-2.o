@@ -9,7 +9,7 @@ import Link from 'next/link';
 import type { EventSummary } from '../../../server/services/public/content';
 import { ResponsiveImage } from './ResponsiveImage';
 import styles from './EventCard.module.css';
-import { cardAppearance } from './cardAppearance';
+import { cardAppearance, type CardResponsive } from './cardAppearance';
 import { eventPath } from '../../lib/paths';
 import type { SectionCards } from '../../lib/siteExperience/types';
 import type { MediaAsset } from '../../lib/media';
@@ -24,9 +24,10 @@ interface EventCardProps {
   className?: string;
   /** SS-DEV-03D: optional appearance from the owning section. Absent = shown. */
   cards?: SectionCards;
+  responsive?: CardResponsive;
 }
 
-export const EventCard: React.FC<EventCardProps> = ({ event, className = '', cards }) => {
+export const EventCard: React.FC<EventCardProps> = ({ event, className = '', cards, responsive }) => {
   const href = eventPath(event.sportSlug, event.slug);
   const showDescription = cards?.showDescription !== false;
   const showVenue = cards?.showVenue !== false;
@@ -37,7 +38,7 @@ export const EventCard: React.FC<EventCardProps> = ({ event, className = '', car
   const showMetaLabels = cards?.showMetaLabels !== false;
   /* SS-DEV-04X-P01: shared surface, geometry and typography. Empty when the
      section configures none of them, so existing markup is unchanged. */
-  const a = cardAppearance(cards);
+  const a = cardAppearance(cards, responsive);
 
   /*
    * SS-DEV-04E — the premium overlay presentation. Opt-in: reached only when

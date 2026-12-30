@@ -77,7 +77,7 @@ export function EditionTimeline({ section, linkMonths = true }: {
   };
 
   return (
-    <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
+    <SectionShell id={s.id} container={s.container} tablet={s.tablet} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
       <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} config={s.header}
         description={resolveDescription(s.type, s.header)} link={resolveViewAll(s.type, s.header)} />
       <nav className={styles.track} aria-label={`${s.title || 'Championship'} months, ${monthLabel(first ?? section.month).long} ${monthLabel(first ?? section.month).year} to ${monthLabel(last ?? section.month).long} ${monthLabel(last ?? section.month).year}`}>
@@ -88,7 +88,7 @@ export function EditionTimeline({ section, linkMonths = true }: {
       <p className={styles.caption}>{`${current.long} ${current.year}`}</p>
       {section.editions.length > 0 ? (
         <div className={styles.grid}>
-          {section.editions.map((ed) => <TimelineEditionCard key={ed.id} edition={ed} cards={s.cards} />)}
+          {section.editions.map((ed) => <TimelineEditionCard key={ed.id} edition={ed} cards={s.cards} responsive={s.tablet || s.mobile ? { tablet: s.tablet, mobile: s.mobile } : undefined} />)}
         </div>
       ) : (
         <p className={styles.empty}>

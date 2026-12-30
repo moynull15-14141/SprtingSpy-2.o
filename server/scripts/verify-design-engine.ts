@@ -12,7 +12,7 @@
  */
 import { checkDocument } from '../../src/lib/siteExperience/validate';
 import { SECTION_PRESETS, applyPreset, clearAppearance, presetFor } from '../../src/lib/siteExperience/presets';
-import { cardFieldsFor, headerFieldsFor, containerFieldsFor } from '../../src/lib/siteExperience/applicability';
+import { cardFieldsFor, headerFieldsFor, containerFieldsFor, mobileFieldsFor, tabletFieldsFor } from '../../src/lib/siteExperience/applicability';
 import { contrastRatio, judgeContrast, readableInk, SURFACE_COLORS, AA_NORMAL } from '../../src/lib/siteExperience/contrast';
 import {
   CARD_SURFACES, CARD_PADDINGS, CARD_BORDERS, CARD_RADII, CARD_SHADOWS, CARD_GAPS,
@@ -54,7 +54,12 @@ for (const type of ['featured', 'articles', 'featuredEvents', 'sportsGrid', 'edi
 check(headerFieldsFor('articles').includes('headingColor'), 'an article section accepts independent heading colour');
 check(headerFieldsFor('featured').includes('linkColor'), 'a featured section accepts independent link colour');
 check(headerFieldsFor('intro').length === 0, 'an intro banner still accepts no header configuration');
-check(containerFieldsFor('adSlot').length === 0, 'an ad placement still accepts no container configuration');
+/* SS-DEV-04X-P02: an ad placement takes a frame of its own, and nothing that
+   could reach inside the slot. */
+check(containerFieldsFor('adSlot').includes('background') && containerFieldsFor('adSlot').includes('spaceAbove'),
+  'an ad placement accepts a frame around the slot');
+check(!containerFieldsFor('adSlot').includes('measure'),
+  'an ad placement accepts no control that would reach inside the slot');
 
 // ── 2b. Every value of every new vocabulary is actually accepted ──────────
 const cardVocab: [string, readonly string[]][] = [
@@ -127,7 +132,9 @@ for (const [value, want] of [[0, false], [1, true], [4, true], [5, false]] as co
 // ── 6. Applicability is still enforced for the new fields ─────────────────
 {
   const onAd = checkDocument('homepage', doc([{ id: 'ad', type: 'adSlot', enabled: true, slot: 'HOMEPAGE_TOP', container: { measure: 'narrow' } } as unknown as HomeSection]));
-  check(!onAd.ok, 'a container field on an ad placement is rejected', onAd.ok ? 'accepted' : onAd.error);
+  check(!onAd.ok, 'a text measure on an ad placement is rejected', onAd.ok ? 'accepted' : onAd.error);
+  const adFrame = checkDocument('homepage', doc([{ id: 'ad', type: 'adSlot', enabled: true, slot: 'HOMEPAGE_TOP', container: { background: { kind: 'subtle' }, spaceAbove: 'loose' }, mobile: { hidden: true } } as unknown as HomeSection]));
+  check(adFrame.ok, 'an ad placement accepts its own frame and breakpoint visibility', adFrame.ok ? '' : adFrame.error);
   const tileTypography = ok([{ id: 'sports', type: 'sportsGrid', enabled: true, eyebrow: '', title: 'Sports', cards: { titleSize: 'lg', metaLayout: 'stacked' } } as unknown as HomeSection]);
   check(tileTypography.ok, 'a sport tile accepts the shared typography and metadata fields', tileTypography.ok ? '' : tileTypography.error);
 }
@@ -148,6 +155,46 @@ for (const preset of SECTION_PRESETS) {
   const cleared = clearAppearance(events({ cards: { surfaceColor: '#123456' }, container: { background: { kind: 'inverse' } } })) as unknown as Record<string, unknown>;
   check(cleared.cards === undefined && cleared.container === undefined,
     'clearing appearance removes the new fields with the rest', JSON.stringify(Object.keys(cleared)));
+}
+
+// ── 7b. SS-DEV-04X-P02: the responsive contract ───────────────────────────
+{
+  const both = ok([articles({ tablet: { columns: 3, cardPadding: 'compact' }, mobile: { columns: 1, cardPadding: 'spacious' } })]);
+  check(both.ok, 'a section may carry tablet and mobile overrides at once', both.ok ? '' : both.error);
+  if (both.ok) {
+    const sec = (both.value as HomepageConfig).sections[0] as unknown as { tablet?: Record<string, unknown>; mobile?: Record<string, unknown> };
+    check(sec.tablet?.columns === 3 && sec.mobile?.columns === 1,
+      'the two breakpoints are stored separately, so neither can overwrite the other', JSON.stringify(sec));
+  }
+  check(!ok([articles({ mobile: { columns: 3 } })]).ok, 'three columns are rejected on a phone');
+  check(ok([articles({ tablet: { columns: 3 } })]).ok, 'three columns are accepted on a tablet');
+  check(ok([articles({ mobile: { columns: 2 } })]).ok, 'two columns are still accepted on a phone');
+
+  for (const field of ['width', 'cardPadding', 'cardGap', 'titleSize', 'bodySize', 'lineHeight', 'metaLayout', 'metaAlign'] as const) {
+    const sample: Record<string, string> = { width: 'wide', cardPadding: 'compact', cardGap: 'tight', titleSize: 'lg', bodySize: 'sm', lineHeight: 'snug', metaLayout: 'stacked', metaAlign: 'end' };
+    for (const bp of ['tablet', 'mobile'] as const) {
+      const r = ok([articles({ [bp]: { [field]: sample[field] } })]);
+      check(r.ok, `${bp} accepts ${field}`, r.ok ? '' : r.error);
+    }
+    check(!ok([articles({ tablet: { [field]: 'nonsense' } })]).ok, `an unknown tablet ${field} is rejected`);
+  }
+
+  const legacy = ok([articles({ mobile: { columns: 1, gap: 'tight', hidden: true } })]);
+  check(legacy.ok && !JSON.stringify(legacy.ok ? legacy.value : {}).includes('"tablet"'),
+    'a document with only the original mobile group validates and gains no tablet key');
+
+  check(!ok([articles({ tablet: { focalX: 20 } })]).ok, 'a tablet crop without a background image is rejected');
+  check(ok([articles({ container: { background: { kind: 'image', mediaId: 'media-1' } }, tablet: { focalX: 20, focalY: 80 } })]).ok,
+    'a tablet crop is accepted once there is an image to crop');
+
+  const introFields = mobileFieldsFor('intro');
+  check(introFields.includes('width') && !introFields.includes('columns'),
+    'an intro banner takes frame-level responsive overrides only', introFields.join(','));
+  const adFields = mobileFieldsFor('adSlot');
+  check(adFields.includes('hidden') && !adFields.includes('cardPadding'),
+    'an ad placement takes visibility and spacing only', adFields.join(','));
+  check([...tabletFieldsFor('articles')].join() === [...mobileFieldsFor('articles')].join(),
+    'both breakpoints offer the same fields, so neither can drift from the other');
 }
 
 // ── 8. The contrast engine itself ─────────────────────────────────────────

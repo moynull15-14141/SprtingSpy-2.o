@@ -11,8 +11,8 @@ import {
   type SectionContainer, CONTAINER_WIDTHS, CONTAINER_ALIGNMENTS, CONTAINER_SPACES, CONTAINER_PADDINGS, CONTAINER_BORDERS, CONTAINER_RADII, CONTAINER_SHADOWS, INTRO_CONTAINER_FIELDS, NO_CONTAINER_TYPES,
   type SectionHeaderConfig, HEADER_LAYOUTS, HEADER_SIZES, HEADER_FONTS, HEADER_ALIGNMENTS, HEADER_TEXT_ROLES, HEADER_ACCENT_ROLES,
   FEATURED_HEADER_FIELDS, ARTICLES_HEADER_FIELDS, EVENT_HEADER_FIELDS, NO_HEADER_TYPES,
-  type SectionBackground, type SectionCards, type SectionGrid, type SectionMobile,
-  BACKGROUND_KINDS, BACKGROUND_GRADIENTS, CARD_PRESENTATIONS, CARD_VARIANTS, CARD_ASPECTS, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS,
+  type SectionBackground, type SectionCards, type SectionGrid, type SectionMobile, type SectionResponsive,
+  BACKGROUND_KINDS, BACKGROUND_GRADIENTS, CARD_PRESENTATIONS, CARD_VARIANTS, CARD_ASPECTS, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS, TABLET_COLUMNS,
   GRADIENT_DIRECTIONS, BORDER_WIDTHS, CARD_SURFACES, CARD_PADDINGS, CARD_BORDERS, CARD_RADII, CARD_SHADOWS, CARD_GAPS,
   META_LAYOUTS, META_ALIGNMENTS, TEXT_SIZES, TEXT_WEIGHTS, LINE_HEIGHTS, TEXT_MEASURES, TEXT_COLOR_ROLES, HEX_COLOR,
   ARTICLE_CARD_FIELDS, EVENT_CARD_FIELDS, SPORT_TILE_FIELDS, EDITION_CARD_FIELDS,
@@ -21,7 +21,7 @@ import {
   SELECTION_MODES, EVENT_SCOPES, EVENT_SORTS, SPORT_SORTS, EDITION_SORTS, EDITION_TIMINGS,
   EVENT_SELECTION_FIELDS, SPORT_SELECTION_FIELDS, EDITION_SELECTION_FIELDS, TIMELINE_SELECTION_FIELDS, SELECTION_TYPES,
 } from './types';
-import { CONTAINER_FIELDS, cardFieldsFor, cardVariantsFor, headerFieldsFor, mobileFieldsFor } from './applicability';
+import { CONTAINER_FIELDS, cardFieldsFor, containerFieldsFor, cardVariantsFor, headerFieldsFor, mobileFieldsFor, tabletFieldsFor } from './applicability';
 import { validateSafeUrl } from '../../../server/validation';
 
 export class ConfigError extends Error {}
@@ -511,21 +511,36 @@ function sectionGrid(v: unknown, path: string): SectionGrid {
 }
 
 /** SS-DEV-03D: the narrow set of phone overrides, applied by media query only. */
-function sectionMobile(v: unknown, path: string, allowed: readonly (keyof SectionMobile)[]): SectionMobile {
+/**
+ * SS-DEV-04X-P02 — one validator for both responsive breakpoints. `columns`
+ * is the one field whose vocabulary differs: a phone may show one or two, a
+ * tablet one, two or three.
+ */
+function sectionResponsive(v: unknown, path: string, allowed: readonly (keyof SectionResponsive)[], breakpoint: 'tablet' | 'mobile'): SectionResponsive {
   const o = objOpt(v, path, [], allowed as unknown as string[]);
-  const has = (k: keyof SectionMobile) => Object.hasOwn(o, k);
+  const has = (k: keyof SectionResponsive) => Object.hasOwn(o, k);
   return {
-    ...(has('columns') ? { columns: oneOfNumber(o.columns, `${path}.columns`, MOBILE_COLUMNS) } : {}),
+    ...(has('columns') ? { columns: oneOfNumber(o.columns, `${path}.columns`, breakpoint === 'mobile' ? MOBILE_COLUMNS : TABLET_COLUMNS) } : {}),
     ...(has('gap') ? { gap: oneOf(o.gap, `${path}.gap`, GRID_GAPS) } : {}),
+    ...(has('width') ? { width: oneOf(o.width, `${path}.width`, CONTAINER_WIDTHS) } : {}),
     ...(has('padding') ? { padding: oneOf(o.padding, `${path}.padding`, CONTAINER_PADDINGS) } : {}),
     ...(has('spaceAbove') ? { spaceAbove: oneOf(o.spaceAbove, `${path}.spaceAbove`, CONTAINER_SPACES) } : {}),
     ...(has('spaceBelow') ? { spaceBelow: oneOf(o.spaceBelow, `${path}.spaceBelow`, CONTAINER_SPACES) } : {}),
     ...(has('align') ? { align: oneOf(o.align, `${path}.align`, CONTAINER_ALIGNMENTS) } : {}),
+    ...(has('cardPadding') ? { cardPadding: oneOf(o.cardPadding, `${path}.cardPadding`, CARD_PADDINGS) } : {}),
+    ...(has('cardGap') ? { cardGap: oneOf(o.cardGap, `${path}.cardGap`, CARD_GAPS) } : {}),
+    ...(has('titleSize') ? { titleSize: oneOf(o.titleSize, `${path}.titleSize`, TEXT_SIZES) } : {}),
+    ...(has('bodySize') ? { bodySize: oneOf(o.bodySize, `${path}.bodySize`, TEXT_SIZES) } : {}),
+    ...(has('lineHeight') ? { lineHeight: oneOf(o.lineHeight, `${path}.lineHeight`, LINE_HEIGHTS) } : {}),
+    ...(has('metaLayout') ? { metaLayout: oneOf(o.metaLayout, `${path}.metaLayout`, META_LAYOUTS) } : {}),
+    ...(has('metaAlign') ? { metaAlign: oneOf(o.metaAlign, `${path}.metaAlign`, META_ALIGNMENTS) } : {}),
     ...(has('focalX') ? { focalX: int(o.focalX, `${path}.focalX`, 0, 100) } : {}),
     ...(has('focalY') ? { focalY: int(o.focalY, `${path}.focalY`, 0, 100) } : {}),
     ...(has('hidden') ? { hidden: bool(o.hidden, `${path}.hidden`) } : {}),
   };
 }
+const sectionMobile = (v: unknown, path: string, allowed: readonly (keyof SectionMobile)[]) =>
+  sectionResponsive(v, path, allowed, 'mobile');
 
 /**
  * SS-DEV-03D: layout constraints, stated rather than silently ignored. A
@@ -607,7 +622,7 @@ function section(v: unknown, path: string): HomeSection {
   // `container` is optional everywhere it is supported: only accepted as a key when the stored
   // document actually carries it, so earlier documents keep validating untouched.
   const hasContainer = !!v && typeof v === 'object' && Object.hasOwn(v as Obj, 'container');
-  const containerFields: readonly (keyof SectionContainer)[] = type === 'intro' ? INTRO_CONTAINER_FIELDS : CONTAINER_FIELDS;
+  const containerFields: readonly (keyof SectionContainer)[] = containerFieldsFor(type);
   const containerKey = hasContainer && !(NO_CONTAINER_TYPES as readonly string[]).includes(type) ? ['container'] : [];
   // Same contract for `header`: accepted as a key only where it is supported
   // and only when the stored document carries it.
@@ -620,25 +635,28 @@ function section(v: unknown, path: string): HomeSection {
   const cardsKey = own('cards', NO_CARD_TYPES);
   const gridKey = own('grid', NO_GRID_TYPES);
   const mobileKey = own('mobile', NO_CONTAINER_TYPES);
+  const tabletKey = own('tablet', NO_CONTAINER_TYPES);
   // SS-DEV-03E: the same contract for `selection`, accepted only on the three
   // section types that have entities of their own to select.
   const selectionKey = !!v && typeof v === 'object' && Object.hasOwn(v as Obj, 'selection')
     && (SELECTION_TYPES as readonly string[]).includes(type) ? ['selection'] : [];
   const base = (keys: string[]) => {
-    const o = obj(v, path, ['id', 'type', 'enabled', ...keys, ...containerKey, ...headerKey, ...cardsKey, ...gridKey, ...mobileKey, ...selectionKey]);
+    const o = obj(v, path, ['id', 'type', 'enabled', ...keys, ...containerKey, ...headerKey, ...cardsKey, ...gridKey, ...mobileKey, ...tabletKey, ...selectionKey]);
     const container = containerKey.length ? { container: sectionContainer(o.container, `${path}.container`, containerFields) } : {};
     const header = headerKey.length ? { header: sectionHeader(o.header, `${path}.header`, headerFieldsFor(type)) } : {};
     const cards = cardsKey.length ? { cards: sectionCards(o.cards, `${path}.cards`, cardFieldsFor(type), cardVariantsFor(type)) } : {};
     const grid = gridKey.length ? { grid: sectionGrid(o.grid, `${path}.grid`) } : {};
     const mobile = mobileKey.length ? { mobile: sectionMobile(o.mobile, `${path}.mobile`, mobileFieldsFor(type)) } : {};
+    const tablet = tabletKey.length ? { tablet: sectionResponsive(o.tablet, `${path}.tablet`, tabletFieldsFor(type), 'tablet') } : {};
     const selection = selectionKey.length ? { selection: selectionFor(type, o.selection, `${path}.selection`)! } : {};
     // A mobile crop only means something when there is a background image to crop.
     if (container.container?.background?.kind !== 'image') {
       for (const k of ['focalX', 'focalY'] as const) {
         if (mobile.mobile && Object.hasOwn(mobile.mobile, k)) fail(`${path}.mobile.${k}`, 'only applies when this section has a background image');
+        if (tablet.tablet && Object.hasOwn(tablet.tablet, k)) fail(`${path}.tablet.${k}`, 'only applies when this section has a background image');
       }
     }
-    return { o, id: id(o.id, `${path}.id`), enabled: bool(o.enabled, `${path}.enabled`), ...container, ...header, ...cards, ...grid, ...mobile, ...selection };
+    return { o, id: id(o.id, `${path}.id`), enabled: bool(o.enabled, `${path}.enabled`), ...container, ...header, ...cards, ...grid, ...tablet, ...mobile, ...selection };
   };
   switch (type) {
     case 'intro': { const legacy = !Object.hasOwn(v as Obj, 'appearance'); const { o, ...b } = base(['eyebrow', 'title', 'text', 'primaryCta', 'secondaryCta', ...(legacy ? [] : ['appearance'])]); return { ...b, type, eyebrow: text(o.eyebrow, `${path}.eyebrow`, 120), title: text(o.title, `${path}.title`, 200, true), text: text(o.text, `${path}.text`, 600), primaryCta: cta(o.primaryCta, `${path}.primaryCta`), secondaryCta: cta(o.secondaryCta, `${path}.secondaryCta`), ...(legacy ? {} : { appearance: introAppearance(o.appearance, `${path}.appearance`) }) }; }

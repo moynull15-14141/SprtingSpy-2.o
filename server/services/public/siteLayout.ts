@@ -91,7 +91,9 @@ export type ResolvedSection =
       emptyMessage?: string;
     } & WithBackground)
   | ({ id: string; type: 'block'; section: Extract<HomeSection, { type: 'block' }>; block: ResolvedBlock } & WithBackground)
-  | { id: string; type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE' };
+  /* SS-DEV-04X-P02: an ad placement may carry a frame of its own. Delivery is
+     untouched: the container is a wrapper around the slot, never inside it. */
+  | { id: string; type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE'; section: Extract<HomeSection, { type: 'adSlot' }> };
 
 /**
  * One edition on the timeline. `image` is the edition's own eligible artwork,
@@ -367,7 +369,7 @@ export async function getHomepageSections(
         };
         out.push({ id: s.id, type: s.type, section, image: s.appearance?.mediaId ? introImages.get(s.appearance.mediaId) ?? null : null }); break;
       }
-      case 'adSlot': out.push({ id: s.id, type: s.type, slot: s.slot }); break;
+      case 'adSlot': out.push({ id: s.id, type: s.type, slot: s.slot, section: s }); break;
       case 'featured': case 'articles': {
         const { articles, hidden } = resolveArticles(s.id, s.source, s.count);
         // Precedence: a disabled section never reaches here; `hide_section`

@@ -14,7 +14,7 @@
  */
 
 import React from 'react';
-import type { SectionContainer, SectionMobile } from '../../lib/siteExperience/types';
+import type { SectionContainer, SectionMobile, SectionResponsive } from '../../lib/siteExperience/types';
 import { readableInk, LIGHT_INK } from '../../lib/siteExperience/contrast';
 import type { MediaAsset } from '../../lib/media';
 import { ResponsiveImage } from '../editorial/ResponsiveImage';
@@ -31,8 +31,9 @@ export const hasMobile = (m?: SectionMobile): boolean => !!m && Object.keys(m).l
  * to IntroAppearance. Returns an empty object when nothing is configured, so
  * the element's markup is unchanged.
  */
-export function spacingProps(c?: SectionContainer, m?: SectionMobile): Record<string, string | undefined> {
-  const wants = (c && (c.spaceAbove || c.spaceBelow)) || (m && (m.spaceAbove || m.spaceBelow || m.hidden));
+export function spacingProps(c?: SectionContainer, m?: SectionMobile, t?: SectionResponsive): Record<string, string | undefined> {
+  const wants = (c && (c.spaceAbove || c.spaceBelow)) || (m && (m.spaceAbove || m.spaceBelow || m.hidden))
+    || (t && (t.spaceAbove || t.spaceBelow || t.hidden));
   if (!wants) return {};
   return {
     className: styles.spacing,
@@ -41,11 +42,14 @@ export function spacingProps(c?: SectionContainer, m?: SectionMobile): Record<st
     ...(m?.spaceAbove ? { 'data-mobile-space-above': m.spaceAbove } : {}),
     ...(m?.spaceBelow ? { 'data-mobile-space-below': m.spaceBelow } : {}),
     ...(m?.hidden ? { 'data-mobile-hidden': 'true' } : {}),
+    ...(t?.spaceAbove ? { 'data-tablet-space-above': t.spaceAbove } : {}),
+    ...(t?.spaceBelow ? { 'data-tablet-space-below': t.spaceBelow } : {}),
+    ...(t?.hidden ? { 'data-tablet-hidden': 'true' } : {}),
   };
 }
 
 /** The numeric background controls, as typed CSS custom properties. Clamped by the validator. */
-function backgroundVariables(c?: SectionContainer, m?: SectionMobile): React.CSSProperties | undefined {
+function backgroundVariables(c?: SectionContainer, m?: SectionMobile, t?: SectionResponsive): React.CSSProperties | undefined {
   const bg = c?.background ?? ({} as NonNullable<SectionContainer['background']>);
   const vars: Record<string, string> = {};
   if (bg.focalX !== undefined) vars['--focal-x'] = `${bg.focalX}%`;
@@ -54,6 +58,8 @@ function backgroundVariables(c?: SectionContainer, m?: SectionMobile): React.CSS
   if (bg.zoom !== undefined) vars['--zoom'] = String(bg.zoom / 100);
   if (m?.focalX !== undefined) vars['--mobile-focal-x'] = `${m.focalX}%`;
   if (m?.focalY !== undefined) vars['--mobile-focal-y'] = `${m.focalY}%`;
+  if (t?.focalX !== undefined) vars['--tablet-focal-x'] = `${t.focalX}%`;
+  if (t?.focalY !== undefined) vars['--tablet-focal-y'] = `${t.focalY}%`;
   /*
    * SS-DEV-04X-P01 — validated colours reach the page only here, as the value
    * of a custom property. The validator has already proved each is exactly
@@ -71,9 +77,11 @@ function backgroundVariables(c?: SectionContainer, m?: SectionMobile): React.CSS
   return Object.keys(vars).length ? (vars as React.CSSProperties) : undefined;
 }
 
-export function SectionShell({ id, container, mobile, background, label, labelledBy, className, children }: {
+export function SectionShell({ id, container, tablet, mobile, background, label, labelledBy, className, children }: {
   id: string;
   container?: SectionContainer;
+  /** SS-DEV-04X-P02: overrides for 640–1023px, in a media query of their own. */
+  tablet?: SectionResponsive;
   mobile?: SectionMobile;
   /**
    * The resolved background image. Null or undefined when none is configured,
@@ -90,7 +98,7 @@ export function SectionShell({ id, container, mobile, background, label, labelle
 }) {
   const c = container;
   const bg = c?.background;
-  const active = hasContainer(c) || hasMobile(mobile);
+  const active = hasContainer(c) || hasMobile(mobile) || hasMobile(tablet);
   const classes = [active ? styles.shell : null, className].filter(Boolean).join(' ');
   const image = bg?.kind === 'image' ? background ?? null : null;
   return (
@@ -115,13 +123,21 @@ export function SectionShell({ id, container, mobile, background, label, labelle
       data-gradient-direction={bg?.gradientDirection}
       data-border-custom={c?.borderColor ? 'true' : undefined}
       data-measure={c?.measure}
+      data-tablet-width={tablet?.width}
+      data-tablet-padding={tablet?.padding}
+      data-tablet-space-above={tablet?.spaceAbove}
+      data-tablet-space-below={tablet?.spaceBelow}
+      data-tablet-align={tablet?.align}
+      data-tablet-focal={tablet?.focalX !== undefined || tablet?.focalY !== undefined ? 'true' : undefined}
+      data-tablet-hidden={tablet?.hidden ? 'true' : undefined}
+      data-mobile-width={mobile?.width}
       data-mobile-padding={mobile?.padding}
       data-mobile-space-above={mobile?.spaceAbove}
       data-mobile-space-below={mobile?.spaceBelow}
       data-mobile-align={mobile?.align}
       data-mobile-focal={mobile?.focalX !== undefined || mobile?.focalY !== undefined ? 'true' : undefined}
       data-mobile-hidden={mobile?.hidden ? 'true' : undefined}
-      style={backgroundVariables(c, mobile)}
+      style={backgroundVariables(c, mobile, tablet)}
     >
       {image && (
         <div className={styles.background} aria-hidden="true">

@@ -258,7 +258,13 @@ export const INTRO_CONTAINER_FIELDS = ['spaceAbove', 'spaceBelow'] as const;
  * block now takes the shared container, which wraps it without touching its
  * interior; an ad placement is deliberately left alone.
  */
-export const NO_CONTAINER_TYPES = ['adSlot'] as const;
+/**
+ * SS-DEV-04X-P02: an ad placement now takes a container of its own — a frame
+ * around the slot — but never anything that could reach inside it. Delivery,
+ * provider configuration and tracking are the ad component's, untouched.
+ */
+export const AD_CONTAINER_FIELDS = ['background', 'width', 'align', 'spaceAbove', 'spaceBelow', 'padding', 'border', 'borderColor', 'borderWidth', 'radius', 'shadow'] as const;
+export const NO_CONTAINER_TYPES = [] as const;
 
 /* ── SS-DEV-03D: cards and items ───────────────────────────────────────────
  * Which card shape a section uses and which pieces of metadata it shows. The
@@ -395,25 +401,62 @@ export interface SectionGrid {
   gap?: (typeof GRID_GAPS)[number];
 }
 export const MOBILE_COLUMNS = [1, 2] as const;
-export interface SectionMobile {
-  columns?: (typeof MOBILE_COLUMNS)[number];
-  gap?: (typeof GRID_GAPS)[number];
+export const TABLET_COLUMNS = [1, 2, 3] as const;
+/**
+ * SS-DEV-04X-P02 — one responsive override group, used at two breakpoints.
+ *
+ * The base configuration (`container`, `grid`, `cards`, `header`) is the
+ * desktop intent. `tablet` applies from 640px to 1023px and `mobile` below
+ * 640px, each in a media query of its own, so **a tablet override never
+ * reaches a phone and a phone override never reaches a tablet**. Every field
+ * is optional, and an absent field means "whatever the base already does",
+ * which is the existing automatic responsive behaviour.
+ *
+ * `SectionMobile` is the historical name of this shape and remains an alias,
+ * so every document, prop and signature written before this phase still types.
+ */
+export interface SectionResponsive {
+  /** Container */
+  width?: (typeof CONTAINER_WIDTHS)[number];
+  align?: (typeof CONTAINER_ALIGNMENTS)[number];
   padding?: (typeof CONTAINER_PADDINGS)[number];
   spaceAbove?: (typeof CONTAINER_SPACES)[number];
   spaceBelow?: (typeof CONTAINER_SPACES)[number];
-  align?: (typeof CONTAINER_ALIGNMENTS)[number];
-  /** Background image crop on phones, as IntroAppearance.mobileFocalX/Y. */
+  /** Item grid */
+  columns?: (typeof TABLET_COLUMNS)[number];
+  gap?: (typeof GRID_GAPS)[number];
+  /** Cards */
+  cardPadding?: (typeof CARD_PADDINGS)[number];
+  cardGap?: (typeof CARD_GAPS)[number];
+  /** Typography */
+  titleSize?: (typeof TEXT_SIZES)[number];
+  bodySize?: (typeof TEXT_SIZES)[number];
+  lineHeight?: (typeof LINE_HEIGHTS)[number];
+  /** Metadata */
+  metaLayout?: (typeof META_LAYOUTS)[number];
+  metaAlign?: (typeof META_ALIGNMENTS)[number];
+  /** Background image crop at this breakpoint, as IntroAppearance.mobileFocalX/Y. */
   focalX?: number;
   focalY?: number;
-  /** Hidden below the small breakpoint, by CSS: the server response is unchanged. */
+  /** Hidden at this breakpoint, by CSS: the server response is unchanged. */
   hidden?: boolean;
 }
+export type SectionMobile = SectionResponsive;
 export const GRID_FIELDS = ['columns', 'gap'] as const;
-export const MOBILE_FIELDS = ['columns', 'gap', 'padding', 'spaceAbove', 'spaceBelow', 'align', 'focalX', 'focalY', 'hidden'] as const;
-/** An intro banner has its own mobile crop and height; it takes spacing and visibility only. */
-export const INTRO_MOBILE_FIELDS = ['spaceAbove', 'spaceBelow', 'hidden'] as const;
-/** A global block owns its interior, so it takes container-level mobile overrides only. */
-export const BLOCK_MOBILE_FIELDS = ['padding', 'spaceAbove', 'spaceBelow', 'align', 'focalX', 'focalY', 'hidden'] as const;
+/**
+ * The responsive fields a full section accepts. SS-DEV-04X-P02 widened this
+ * from the original nine; the original nine are still the first nine, so a
+ * document written before this phase validates against the same names.
+ */
+export const RESPONSIVE_CARD_FIELDS = ['cardPadding', 'cardGap', 'titleSize', 'bodySize', 'lineHeight', 'metaLayout', 'metaAlign'] as const;
+export const MOBILE_FIELDS = ['columns', 'gap', 'padding', 'spaceAbove', 'spaceBelow', 'align', 'focalX', 'focalY', 'hidden',
+  'width', ...RESPONSIVE_CARD_FIELDS] as const;
+/** An intro banner has its own mobile crop and height; it takes spacing, width and visibility only. */
+export const INTRO_MOBILE_FIELDS = ['spaceAbove', 'spaceBelow', 'hidden', 'width', 'align', 'padding'] as const;
+/** A global block owns its interior, so it takes container-level responsive overrides only. */
+export const BLOCK_MOBILE_FIELDS = ['padding', 'spaceAbove', 'spaceBelow', 'align', 'focalX', 'focalY', 'hidden', 'width'] as const;
+/** An ad placement takes visibility and spacing only: its interior is the provider's. */
+export const AD_RESPONSIVE_FIELDS = ['spaceAbove', 'spaceBelow', 'hidden'] as const;
 /** Section types with no item grid of their own. */
 export const NO_GRID_TYPES = ['intro', 'block', 'adSlot'] as const;
 /** Section types with no cards of their own. */
@@ -657,15 +700,15 @@ export const TIMELINE_SELECTION_FIELDS = ['mode', 'editionIds', 'sports', 'event
 export const SELECTION_TYPES = ['featuredEvents', 'sportsGrid', 'upcomingEditions', 'editionTimeline'] as const;
 
 export type HomeSection =
-  | (SectionBase & { type: 'intro'; eyebrow: string; title: string; text: string; primaryCta: CtaLink | null; secondaryCta: CtaLink | null; appearance?: IntroAppearance; container?: SectionContainer; mobile?: SectionMobile })
-  | (SectionBase & { type: 'featured'; label: string; source: ArticleSource; count: number; layout?: 'lead-grid' | 'grid'; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
-  | (SectionBase & { type: 'articles'; eyebrow: string; title: string; layout: 'lead-grid' | 'grid' | 'list'; source: ArticleSource; count: number; moreLink: CtaLink | null; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
-  | (SectionBase & { type: 'featuredEvents'; eyebrow: string; title: string; count: number; selection?: EventSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
-  | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string; selection?: SportSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
-  | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number; selection?: EditionSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
-  | (SectionBase & { type: 'editionTimeline'; eyebrow: string; title: string; count: number; selection?: TimelineSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile })
-  | (SectionBase & { type: 'block'; blockId: string; eyebrow?: string; presentation?: (typeof CARD_PRESENTATIONS)[number]; container?: SectionContainer; mobile?: SectionMobile })
-  | (SectionBase & { type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE' });
+  | (SectionBase & { type: 'intro'; eyebrow: string; title: string; text: string; primaryCta: CtaLink | null; secondaryCta: CtaLink | null; appearance?: IntroAppearance; container?: SectionContainer; tablet?: SectionResponsive; mobile?: SectionMobile })
+  | (SectionBase & { type: 'featured'; label: string; source: ArticleSource; count: number; layout?: 'lead-grid' | 'grid'; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; tablet?: SectionResponsive; mobile?: SectionMobile })
+  | (SectionBase & { type: 'articles'; eyebrow: string; title: string; layout: 'lead-grid' | 'grid' | 'list'; source: ArticleSource; count: number; moreLink: CtaLink | null; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; tablet?: SectionResponsive; mobile?: SectionMobile })
+  | (SectionBase & { type: 'featuredEvents'; eyebrow: string; title: string; count: number; selection?: EventSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; tablet?: SectionResponsive; mobile?: SectionMobile })
+  | (SectionBase & { type: 'sportsGrid'; eyebrow: string; title: string; selection?: SportSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; tablet?: SectionResponsive; mobile?: SectionMobile })
+  | (SectionBase & { type: 'upcomingEditions'; eyebrow: string; title: string; count: number; selection?: EditionSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; tablet?: SectionResponsive; mobile?: SectionMobile })
+  | (SectionBase & { type: 'editionTimeline'; eyebrow: string; title: string; count: number; selection?: TimelineSelection; container?: SectionContainer; header?: SectionHeaderConfig; cards?: SectionCards; grid?: SectionGrid; tablet?: SectionResponsive; mobile?: SectionMobile })
+  | (SectionBase & { type: 'block'; blockId: string; eyebrow?: string; presentation?: (typeof CARD_PRESENTATIONS)[number]; container?: SectionContainer; tablet?: SectionResponsive; mobile?: SectionMobile })
+  | (SectionBase & { type: 'adSlot'; slot: 'HOMEPAGE_TOP' | 'HOMEPAGE_MIDDLE'; container?: SectionContainer; tablet?: SectionResponsive; mobile?: SectionMobile });
 
 export type HomeSectionType = HomeSection['type'];
 export interface HomepageConfig { sections: HomeSection[] }

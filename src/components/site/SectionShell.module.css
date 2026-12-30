@@ -258,6 +258,72 @@
     object-position: var(--mobile-focal-x, var(--focal-x, 50%)) var(--mobile-focal-y, var(--focal-y, 50%));
     transform-origin: var(--mobile-focal-x, var(--focal-x, 50%)) var(--mobile-focal-y, var(--focal-y, 50%));
   }
+  .shell[data-mobile-width='contained'] {
+    padding-inline-start: var(--page-gutter);
+    padding-inline-end: var(--page-gutter);
+  }
+  .shell[data-mobile-width='wide'] {
+    padding-inline-start: calc(max(0px, (100vw - 98rem) / 2) + var(--page-gutter));
+    padding-inline-end: calc(max(0px, (100vw - 98rem) / 2) + var(--page-gutter));
+  }
+  .shell[data-mobile-width='full'] {
+    padding-inline-start: 0;
+    padding-inline-end: 0;
+    border-radius: 0;
+    border-inline-width: 0;
+  }
+}
+
+/* ── SS-DEV-04X-P02: tablet overrides, 640px to 1023px ─────────────────────
+ * A media query of its own, disjoint from the phone block above: a tablet
+ * override stops at 639px and never reaches a phone, and a phone override
+ * stops at 640px and never reaches a tablet. Both are media queries only, so
+ * the server still renders one response for every viewport and the layout
+ * cache — whose identity has no viewport component — stays correct. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .shell[data-tablet-hidden='true'] { display: none; }
+  .shell[data-tablet-padding='none'] { padding: 0; }
+  .shell[data-tablet-padding='compact'] { padding: 1rem; }
+  .shell[data-tablet-padding='normal'] { padding: 1.5rem; }
+  .shell[data-tablet-padding='spacious'] { padding: 2.5rem; }
+  .shell[data-tablet-space-above='none'] { margin-block-start: 0; }
+  .shell[data-tablet-space-above='tight'] { margin-block-start: 1rem; }
+  .shell[data-tablet-space-above='normal'] { margin-block-start: 2rem; }
+  .shell[data-tablet-space-above='loose'] { margin-block-start: 4rem; }
+  .shell[data-tablet-space-below='none'] { margin-block-end: 0; }
+  .shell[data-tablet-space-below='tight'] { margin-block-end: 1rem; }
+  .shell[data-tablet-space-below='normal'] { margin-block-end: 2rem; }
+  .shell[data-tablet-space-below='loose'] { margin-block-end: 4rem; }
+  .shell[data-tablet-align='left'] { text-align: left; }
+  .shell[data-tablet-align='center'] { text-align: center; }
+  .shell[data-tablet-align='center'] :is(article, a, [data-card]) { text-align: initial; }
+  .spacing[data-tablet-hidden='true'] { display: none; }
+  .spacing[data-tablet-space-above='none'] { margin-block-start: 0; }
+  .spacing[data-tablet-space-above='tight'] { margin-block-start: 1rem; }
+  .spacing[data-tablet-space-above='normal'] { margin-block-start: 2rem; }
+  .spacing[data-tablet-space-above='loose'] { margin-block-start: 4rem; }
+  .spacing[data-tablet-space-below='none'] { margin-block-end: 0; }
+  .spacing[data-tablet-space-below='tight'] { margin-block-end: 1rem; }
+  .spacing[data-tablet-space-below='normal'] { margin-block-end: 2rem; }
+  .spacing[data-tablet-space-below='loose'] { margin-block-end: 4rem; }
+  .shell[data-tablet-focal] .image {
+    object-position: var(--tablet-focal-x, var(--focal-x, 50%)) var(--tablet-focal-y, var(--focal-y, 50%));
+    transform-origin: var(--tablet-focal-x, var(--focal-x, 50%)) var(--tablet-focal-y, var(--focal-y, 50%));
+  }
+  .shell[data-tablet-width='contained'] {
+    padding-inline-start: var(--page-gutter);
+    padding-inline-end: var(--page-gutter);
+  }
+  .shell[data-tablet-width='wide'] {
+    padding-inline-start: calc(max(0px, (100vw - 98rem) / 2) + var(--page-gutter));
+    padding-inline-end: calc(max(0px, (100vw - 98rem) / 2) + var(--page-gutter));
+  }
+  .shell[data-tablet-width='full'] {
+    padding-inline-start: 0;
+    padding-inline-end: 0;
+    border-radius: 0;
+    border-inline-width: 0;
+  }
 }
 
 /* ── SS-DEV-04X-P01: validated custom surface, gradient, border and measure ──

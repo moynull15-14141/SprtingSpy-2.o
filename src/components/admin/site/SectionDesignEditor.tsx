@@ -17,7 +17,7 @@ import React, { useState } from 'react';
 import { useApp } from '../../../context/AppContext';
 import {
   BACKGROUND_GRADIENTS, BACKGROUND_KINDS, CARD_ASPECTS, CARD_PRESENTATIONS, CARD_VARIANTS, EVENT_CARD_VARIANTS, CONTAINER_ALIGNMENTS,
-  CONTAINER_PADDINGS, CONTAINER_SPACES, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS,
+  CONTAINER_PADDINGS, CONTAINER_SPACES, GRID_COLUMNS, GRID_GAPS, MOBILE_COLUMNS, TABLET_COLUMNS, CONTAINER_WIDTHS,
   NO_CARD_TYPES, NO_CONTAINER_TYPES, NO_GRID_TYPES,
   ARTICLE_CARD_FIELDS, EDITION_CARD_FIELDS, EVENT_CARD_FIELDS, SPORT_TILE_FIELDS,
   INTRO_MOBILE_FIELDS, BLOCK_MOBILE_FIELDS, MOBILE_FIELDS,
@@ -25,7 +25,7 @@ import {
   CARD_SURFACES, CARD_PADDINGS, CARD_BORDERS, CARD_RADII, CARD_SHADOWS, CARD_GAPS,
   META_LAYOUTS, META_ALIGNMENTS,
   type HomeSection, type SectionBackground, type SectionCards, type SectionContainer,
-  type SectionGrid, type SectionMobile,
+  type SectionGrid, type SectionMobile, type SectionResponsive,
 } from '../../../lib/siteExperience/types';
 import { cardFieldsFor, mobileFieldsFor } from '../../../lib/siteExperience/applicability';
 import { SURFACE_COLORS, judgeContrast, readableInk } from '../../../lib/siteExperience/contrast';
@@ -33,7 +33,7 @@ import { MediaPicker, thumbnailUrl } from '../media/MediaShared';
 import { HexField, Select, Toggle, labelClass } from './fields';
 
 type Any = HomeSection & {
-  container?: SectionContainer; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile;
+  container?: SectionContainer; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile; tablet?: SectionResponsive;
 };
 
 /**
@@ -116,6 +116,8 @@ const SPACE_OPTIONS = opts(CONTAINER_SPACES, SPACE_LABELS, 'Same as desktop');
 const ALIGN_OPTIONS = opts(CONTAINER_ALIGNMENTS, { left: 'Left', center: 'Centred' }, 'Same as desktop');
 const COLUMN_OPTIONS: [string, string][] = [['', 'Default'], ...GRID_COLUMNS.map((n): [string, string] => [String(n), `${n} columns`])];
 const MOBILE_COLUMN_OPTIONS: [string, string][] = [['', 'Default'], ...MOBILE_COLUMNS.map((n): [string, string] => [String(n), n === 1 ? '1 column' : `${n} columns`])];
+const TABLET_COLUMN_OPTIONS: [string, string][] = [['', 'Default'], ...TABLET_COLUMNS.map((n): [string, string] => [String(n), n === 1 ? '1 column' : `${n} columns`])];
+const WIDTH_OPTIONS = opts(CONTAINER_WIDTHS, { contained: 'Contained', wide: 'Wide', full: 'Full bleed' }, 'Same as desktop');
 
 /** Every card-visibility control, with the plain label the CMS shows for it. */
 const CARD_LABELS: Record<keyof SectionCards, string> = {
@@ -176,6 +178,8 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
    * starts in Basic regardless of who set what.
    */
   const [advanced, setAdvanced] = useState(false);
+  /** SS-DEV-04X-P02: which breakpoint the responsive panel is editing. */
+  const [bp, setBp] = useState<'tablet' | 'mobile'>('mobile');
   const s = section as Any;
   const type = section.type;
   const layout = layoutOf(section);
@@ -187,10 +191,11 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
   const cards: SectionCards = s.cards ?? {};
   const grid: SectionGrid = s.grid ?? {};
   const mobile: SectionMobile = s.mobile ?? {};
+  const tablet: SectionResponsive = s.tablet ?? {};
 
   // ── writers. Each drops its key outright once empty, so a reset section is
   //    indistinguishable from one that was never configured. ───────────────
-  const writeKey = (key: 'cards' | 'grid' | 'mobile', next: object) => {
+  const writeKey = (key: 'cards' | 'grid' | 'mobile' | 'tablet', next: object) => {
     const { [key]: _drop, ...rest } = s;
     onChange((Object.keys(next).length ? { ...rest, [key]: next } : rest) as HomeSection);
   };
@@ -218,12 +223,18 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
     else next[key] = key === 'columns' ? Number(value) : value;
     writeKey('grid', next);
   };
-  const setMobile = (key: keyof SectionMobile, value: string | number | boolean | undefined) => {
-    const next: Record<string, unknown> = { ...mobile };
+  /**
+   * SS-DEV-04X-P02 — one writer for both breakpoints. The two groups are
+   * stored and written separately, so a tablet change can never alter what a
+   * phone shows and the reverse.
+   */
+  const setResponsive = (bp: 'tablet' | 'mobile', key: keyof SectionResponsive & string, value: string | number | boolean | undefined) => {
+    const next: Record<string, unknown> = { ...(bp === 'mobile' ? mobile : tablet) };
     if (value === '' || value === undefined || value === false) delete next[key];
     else next[key] = key === 'columns' ? Number(value) : value;
-    writeKey('mobile', next);
+    writeKey(bp, next);
   };
+  const setMobile = (key: keyof SectionMobile, value: string | number | boolean | undefined) => setResponsive('mobile', key, value);
 
   // ── background image state ──────────────────────────────────────────────
   const selected = mediaItems.find((m) => m.id === bg?.mediaId);
@@ -513,25 +524,50 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
       )}
 
       {mobileVisible.length > 0 && (
-        <Panel group="mobile" title="Responsive overrides" count={Object.keys(mobile).length}
-          hint="What changes on a phone. Anything left on “same as desktop” inherits the settings above; tablet widths are always arranged automatically."
-          onReset={() => writeKey('mobile', {})}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {mobileVisible.includes('columns') && <Select label="Mobile columns" value={mobile.columns ? String(mobile.columns) : ''} onChange={(v) => setMobile('columns', v)} options={MOBILE_COLUMN_OPTIONS} />}
-            {mobileVisible.includes('gap') && <Select label="Mobile grid gap" value={mobile.gap ?? ''} onChange={(v) => setMobile('gap', v)} options={GAP_OPTIONS} />}
-            {mobileVisible.includes('padding') && <Select label="Mobile inner padding" value={mobile.padding ?? ''} onChange={(v) => setMobile('padding', v)} options={PADDING_OPTIONS} />}
-            {mobileVisible.includes('spaceAbove') && <Select label="Mobile space above" value={mobile.spaceAbove ?? ''} onChange={(v) => setMobile('spaceAbove', v)} options={SPACE_OPTIONS} />}
-            {mobileVisible.includes('spaceBelow') && <Select label="Mobile space below" value={mobile.spaceBelow ?? ''} onChange={(v) => setMobile('spaceBelow', v)} options={SPACE_OPTIONS} />}
-            {mobileVisible.includes('align') && <Select label="Mobile alignment" value={mobile.align ?? ''} onChange={(v) => setMobile('align', v)} options={ALIGN_OPTIONS} />}
-            {mobileVisible.includes('focalX') && slider('Mobile crop horizontal', mobile.focalX ?? bg?.focalX ?? 50, 0, 100, '%', (focalX) => setMobile('focalX', focalX))}
-            {mobileVisible.includes('focalY') && slider('Mobile crop vertical', mobile.focalY ?? bg?.focalY ?? 50, 0, 100, '%', (focalY) => setMobile('focalY', focalY))}
+        <Panel group="mobile" title="Responsive overrides" count={Object.keys(mobile).length + Object.keys(tablet).length}
+          hint="What changes at narrower widths. Anything left on “same as desktop” inherits the settings above. The two breakpoints are independent: a tablet override stops at 639px and a phone override stops at 640px, so neither reaches the other."
+          onReset={() => { writeKey('mobile', {}); writeKey('tablet', {}); }}>
+          <div className="flex items-center gap-1 rounded-lg border border-stone-300 p-0.5 text-xs font-semibold dark:border-stone-700" role="group" aria-label="Breakpoint" data-responsive-breakpoint={bp}>
+            {([['mobile', 'Phone', 'under 640px'], ['tablet', 'Tablet', '640–1023px']] as const).map(([k, label, range]) => (
+              <button key={k} type="button" aria-pressed={bp === k} onClick={() => setBp(k)}
+                className={`rounded-md px-2.5 py-1 ${bp === k ? 'bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900' : 'text-stone-600 dark:text-stone-300'}`}>
+                {label} <span className="font-normal opacity-70">{range}</span>
+                {Object.keys(k === 'mobile' ? mobile : tablet).length > 0 && <span aria-hidden="true"> •</span>}
+              </button>
+            ))}
           </div>
-          {mobileVisible.includes('hidden') && (
-            <div className="space-y-1">
-              <Toggle label="Hide on phones" checked={!!mobile.hidden} onChange={(on) => setMobile('hidden', on)} />
-              <p className="text-[11px] text-stone-500 dark:text-stone-400">Hidden by stylesheet at phone widths. The section is still sent to every visitor and still indexed, so search engines see the same page.</p>
-            </div>
-          )}
+          {([['mobile', mobile, 'Mobile'], ['tablet', tablet, 'Tablet']] as const).filter(([k]) => k === bp).map(([k, v, word]) => (
+            <React.Fragment key={k}>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {mobileVisible.includes('columns') && <Select label={`${word} columns`} value={v.columns ? String(v.columns) : ''} onChange={(x) => setResponsive(k, 'columns', x)} options={k === 'mobile' ? MOBILE_COLUMN_OPTIONS : TABLET_COLUMN_OPTIONS} />}
+                {mobileVisible.includes('gap') && <Select label={`${word} grid gap`} value={v.gap ?? ''} onChange={(x) => setResponsive(k, 'gap', x)} options={GAP_OPTIONS} />}
+                {mobileVisible.includes('width') && <Select label={`${word} width`} value={v.width ?? ''} onChange={(x) => setResponsive(k, 'width', x)} options={WIDTH_OPTIONS} />}
+                {mobileVisible.includes('padding') && <Select label={`${word} inner padding`} value={v.padding ?? ''} onChange={(x) => setResponsive(k, 'padding', x)} options={PADDING_OPTIONS} />}
+                {mobileVisible.includes('spaceAbove') && <Select label={`${word} space above`} value={v.spaceAbove ?? ''} onChange={(x) => setResponsive(k, 'spaceAbove', x)} options={SPACE_OPTIONS} />}
+                {mobileVisible.includes('spaceBelow') && <Select label={`${word} space below`} value={v.spaceBelow ?? ''} onChange={(x) => setResponsive(k, 'spaceBelow', x)} options={SPACE_OPTIONS} />}
+                {mobileVisible.includes('align') && <Select label={`${word} alignment`} value={v.align ?? ''} onChange={(x) => setResponsive(k, 'align', x)} options={ALIGN_OPTIONS} />}
+                {mobileVisible.includes('focalX') && slider(`${word} crop horizontal`, v.focalX ?? bg?.focalX ?? 50, 0, 100, '%', (focalX) => setResponsive(k, 'focalX', focalX))}
+                {mobileVisible.includes('focalY') && slider(`${word} crop vertical`, v.focalY ?? bg?.focalY ?? 50, 0, 100, '%', (focalY) => setResponsive(k, 'focalY', focalY))}
+              </div>
+              {mobileVisible.includes('cardPadding') && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-responsive-cards={k}>
+                  <Select label={`${word} card padding`} value={v.cardPadding ?? ''} onChange={(x) => setResponsive(k, 'cardPadding', x)} options={CARD_PADDING_OPTIONS} />
+                  <Select label={`${word} card spacing`} value={v.cardGap ?? ''} onChange={(x) => setResponsive(k, 'cardGap', x)} options={CARD_GAP_OPTIONS} />
+                  <Select label={`${word} title size`} value={v.titleSize ?? ''} onChange={(x) => setResponsive(k, 'titleSize', x)} options={TEXT_SIZE_OPTIONS} />
+                  <Select label={`${word} body size`} value={v.bodySize ?? ''} onChange={(x) => setResponsive(k, 'bodySize', x)} options={TEXT_SIZE_OPTIONS} />
+                  <Select label={`${word} line height`} value={v.lineHeight ?? ''} onChange={(x) => setResponsive(k, 'lineHeight', x)} options={LINE_HEIGHT_OPTIONS} />
+                  <Select label={`${word} metadata layout`} value={v.metaLayout ?? ''} onChange={(x) => setResponsive(k, 'metaLayout', x)} options={META_LAYOUT_OPTIONS} />
+                  <Select label={`${word} metadata alignment`} value={v.metaAlign ?? ''} onChange={(x) => setResponsive(k, 'metaAlign', x)} options={META_ALIGN_OPTIONS} />
+                </div>
+              )}
+              {mobileVisible.includes('hidden') && (
+                <div className="space-y-1">
+                  <Toggle label={k === 'mobile' ? 'Hide on phones' : 'Hide on tablets'} checked={!!v.hidden} onChange={(on) => setResponsive(k, 'hidden', on)} />
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400">Hidden by stylesheet at this width only. The section is still sent to every visitor and still indexed, so search engines see the same page.</p>
+                </div>
+              )}
+            </React.Fragment>
+          ))}
         </Panel>
       )}
     </>

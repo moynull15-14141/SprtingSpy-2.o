@@ -22,7 +22,7 @@
  */
 
 import type React from 'react';
-import type { SectionCards } from '../../lib/siteExperience/types';
+import type { SectionCards, SectionResponsive } from '../../lib/siteExperience/types';
 import styles from './CardAppearance.module.css';
 import { readableInk, LIGHT_INK } from '../../lib/siteExperience/contrast';
 
@@ -36,6 +36,19 @@ export interface CardAppearance {
 }
 
 const EMPTY: CardAppearance = { className: '', attrs: {}, style: undefined };
+
+/**
+ * SS-DEV-04X-P02 — the breakpoint overrides a section passes down to its
+ * cards. Each is applied in a media query of its own, so a tablet value never
+ * reaches a phone and a phone value never reaches a tablet.
+ */
+export interface CardResponsive {
+  tablet?: SectionResponsive;
+  mobile?: SectionResponsive;
+}
+/** The responsive keys that reach a card. */
+const RESPONSIVE_KEYS = ['cardPadding', 'cardGap', 'titleSize', 'bodySize', 'lineHeight', 'metaLayout', 'metaAlign'] as const;
+const wantsResponsive = (r?: SectionResponsive) => !!r && RESPONSIVE_KEYS.some((k) => r[k] !== undefined);
 
 /** Which keys make a card paint or re-point anything at all. */
 const APPEARANCE_KEYS = [
@@ -52,10 +65,12 @@ const APPEARANCE_KEYS = [
  * no inline style. Every existing document therefore renders exactly as it did
  * before this batch.
  */
-export function cardAppearance(cards?: SectionCards): CardAppearance {
-  if (!cards) return EMPTY;
-  const configured = APPEARANCE_KEYS.some((k) => cards[k] !== undefined);
+export function cardAppearance(cards?: SectionCards, responsive?: CardResponsive): CardAppearance {
+  const t = responsive?.tablet;
+  const m = responsive?.mobile;
+  const configured = (!!cards && APPEARANCE_KEYS.some((k) => cards[k] !== undefined)) || wantsResponsive(t) || wantsResponsive(m);
   if (!configured) return EMPTY;
+  if (!cards) cards = {};
 
   const vars: Record<string, string> = {};
   if (cards.surfaceColor) vars['--ss-card-surface'] = cards.surfaceColor;
@@ -81,6 +96,21 @@ export function cardAppearance(cards?: SectionCards): CardAppearance {
       'data-line-height': cards.lineHeight,
       'data-meta-layout': cards.metaLayout,
       'data-meta-align': cards.metaAlign,
+      /* SS-DEV-04X-P02 — breakpoint overrides, matched inside media queries. */
+      'data-tablet-card-padding': t?.cardPadding,
+      'data-tablet-card-gap': t?.cardGap,
+      'data-tablet-title-size': t?.titleSize,
+      'data-tablet-body-size': t?.bodySize,
+      'data-tablet-line-height': t?.lineHeight,
+      'data-tablet-meta-layout': t?.metaLayout,
+      'data-tablet-meta-align': t?.metaAlign,
+      'data-mobile-card-padding': m?.cardPadding,
+      'data-mobile-card-gap': m?.cardGap,
+      'data-mobile-title-size': m?.titleSize,
+      'data-mobile-body-size': m?.bodySize,
+      'data-mobile-line-height': m?.lineHeight,
+      'data-mobile-meta-layout': m?.metaLayout,
+      'data-mobile-meta-align': m?.metaAlign,
     },
     style: Object.keys(vars).length ? (vars as React.CSSProperties) : undefined,
   };

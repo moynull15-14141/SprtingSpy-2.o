@@ -16,16 +16,16 @@ import { ResponsiveImage } from './ResponsiveImage';
 import styles from './TimelineEditionCard.module.css';
 import type { ResolvedSection } from '../../../server/services/public/siteLayout';
 import type { SectionCards } from '../../lib/siteExperience/types';
-import { cardAppearance } from './cardAppearance';
+import { cardAppearance, type CardResponsive } from './cardAppearance';
 import { editionDateParts } from '../../lib/siteExperience/timeline';
 
 export type TimelineEditionItem = Extract<ResolvedSection, { type: 'editionTimeline' }>['editions'][number];
 
-export const TimelineEditionCard: React.FC<{ edition: TimelineEditionItem; cards?: SectionCards }> = ({ edition: ed, cards }) => {
+export const TimelineEditionCard: React.FC<{ edition: TimelineEditionItem; cards?: SectionCards; responsive?: CardResponsive }> = ({ edition: ed, cards, responsive }) => {
   const dates = editionDateParts(ed.startDate, ed.endDate);
   const showImage = cards?.showImage !== false;
   /* SS-DEV-04X-P01: shared card appearance; empty when unconfigured. */
-  const a = cardAppearance(cards);
+  const a = cardAppearance(cards, responsive);
   return (
     <Link href={ed.url} className={`${styles.card}${a.className ? ` ${a.className}` : ''}`}
       data-aspect={cards?.aspect && cards.aspect !== 'auto' ? cards.aspect : undefined} {...a.attrs} style={a.style}>

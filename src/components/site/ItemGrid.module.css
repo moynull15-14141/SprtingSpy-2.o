@@ -29,6 +29,16 @@
 .grid[data-gap='normal'] { gap: 1.5rem; }
 .grid[data-gap='loose'] { gap: 2rem; }
 
+/* ── SS-DEV-04X-P02: tablet overrides, 640–1023px ──────────────────────── */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .grid[data-tablet-columns='1'] { grid-template-columns: minmax(0, 1fr); }
+  .grid[data-tablet-columns='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid[data-tablet-columns='3'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid[data-tablet-gap='tight'] { gap: 1rem; }
+  .grid[data-tablet-gap='normal'] { gap: 1.5rem; }
+  .grid[data-tablet-gap='loose'] { gap: 2rem; }
+}
+
 /* ── Mobile overrides ──────────────────────────────────────────────────── */
 @media (max-width: 639px) {
   .grid[data-mobile-columns='1'] { grid-template-columns: minmax(0, 1fr); }

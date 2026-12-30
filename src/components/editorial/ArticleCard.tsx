@@ -18,7 +18,7 @@ import { MetadataRow } from '../ui/MetadataRow';
 import { CardImage } from './CardImage';
 import { ResponsiveImage } from './ResponsiveImage';
 import type { SectionCards } from '../../lib/siteExperience/types';
-import { cardAppearance } from './cardAppearance';
+import { cardAppearance, type CardResponsive } from './cardAppearance';
 import styles from './ArticleCard.module.css';
 
 interface ArticleCardProps {
@@ -30,6 +30,8 @@ interface ArticleCardProps {
    * Every flag defaults to shown, so an unconfigured card is unchanged.
    */
   cards?: SectionCards;
+  /** SS-DEV-04X-P02: the owning section's breakpoint overrides. */
+  responsive?: CardResponsive;
 }
 
 const stretched = 'after:absolute after:inset-0 after:content-[""] focus:outline-none';
@@ -45,7 +47,7 @@ const ASPECT: Record<NonNullable<SectionCards['aspect']>, string> = {
   '16-9': 'aspect-video',
 };
 
-export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'standard', className = '', cards }) => {
+export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'standard', className = '', cards, responsive }) => {
   // Absent means shown: a card with no configuration renders what it always did.
   const on = (key: keyof SectionCards) => cards?.[key] !== false;
   /**
@@ -63,7 +65,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({ article, variant = 'st
    * configures none of its fields, so a card keeps the exact class list,
    * attributes and (absent) style it had before this batch.
    */
-  const ap = cardAppearance(cards);
+  const ap = cardAppearance(cards, responsive);
   const apAttrs = { ...edAttrs, ...ap.attrs };
   const showImage = on('showImage');
   const showExcerpt = on('showExcerpt');

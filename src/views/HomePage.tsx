@@ -11,6 +11,7 @@
 import React from 'react';
 import { AdSlot } from '../components/ui/AdSlot';
 import { JsonLd } from '../components/seo/JsonLd';
+import { SectionShell, hasContainer, hasMobile } from '../components/site/SectionShell';
 import { HomepageSection } from '../components/site/HomepageSection';
 import { BRANDING } from '../config/branding';
 import { absoluteUrl } from '../lib/paths';
@@ -19,7 +20,16 @@ import { HOMEPAGE_H1 } from '../lib/siteExperience/defaults';
 
 /** The public page renders the ad placement itself; everything else is the shared renderer. */
 function Section({ section, firstHeading, atTop }: { section: ResolvedSection; firstHeading: boolean; atTop: boolean }) {
-  if (section.type === 'adSlot') return <AdSlot id={section.slot} />;
+  if (section.type === 'adSlot') {
+    /* SS-DEV-04X-P02: the placement's own frame, when it has one. With no
+       container and no breakpoint override the slot renders exactly as it
+       always did, with no wrapper element at all. */
+    const s = section.section;
+    const framed = hasContainer(s?.container) || hasMobile(s?.mobile) || hasMobile(s?.tablet);
+    return framed
+      ? <SectionShell id={section.id} container={s.container} tablet={s.tablet} mobile={s.mobile} label="Advertisement"><AdSlot id={section.slot} /></SectionShell>
+      : <AdSlot id={section.slot} />;
+  }
   return <HomepageSection section={section} firstHeading={firstHeading} atTop={atTop} />;
 }
 

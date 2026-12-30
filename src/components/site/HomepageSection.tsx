@@ -27,6 +27,7 @@ import { IntroBanner } from './IntroBanner';
 import { SectionShell, hasContainer, hasMobile } from './SectionShell';
 import { ItemGrid } from './ItemGrid';
 import { SectionHeader, eyebrowClass } from './SectionHeader';
+import type { CardResponsive } from '../editorial/cardAppearance';
 import styles from './HomepageSection.module.css';
 import type { ResolvedSection } from '../../../server/services/public/siteLayout';
 import type { HomeSection, SectionCards } from '../../lib/siteExperience/types';
@@ -59,6 +60,14 @@ function variantOf(cards: SectionCards | undefined, fallback: 'lead' | 'standard
   return v === 'lead' || v === 'standard' || v === 'compact' ? v : fallback;
 }
 
+/**
+ * SS-DEV-04X-P02 — the breakpoint overrides a section hands to its cards. One
+ * helper rather than two props at every call site, and `undefined` when the
+ * section configures neither, so an unconfigured card is untouched.
+ */
+const rp = (s: { tablet?: CardResponsive['tablet']; mobile?: CardResponsive['mobile'] }): CardResponsive | undefined =>
+  s.tablet || s.mobile ? { tablet: s.tablet, mobile: s.mobile } : undefined;
+
 export function HomepageSection({ section, firstHeading = false, atTop = false, linkMonths = true }: {
   section: ResolvedSection;
   firstHeading?: boolean;
@@ -75,7 +84,7 @@ export function HomepageSection({ section, firstHeading = false, atTop = false, 
       ? (section.section as Extract<HomeSection, { type: 'featured' }>).label
       : (section.section as Extract<HomeSection, { type: 'articles' }>).title;
     return (
-      <SectionShell id={section.id} container={section.section.container} mobile={section.section.mobile} label={heading || 'Stories'}>
+      <SectionShell id={section.id} container={section.section.container} tablet={section.section.tablet} mobile={section.section.mobile} label={heading || 'Stories'}>
         {heading && <p className={`${eyebrowClass} mb-3`}>{heading}</p>}
         <p className="text-sm text-stone-600 dark:text-stone-400">{section.emptyMessage}</p>
       </SectionShell>
@@ -89,7 +98,7 @@ export function HomepageSection({ section, firstHeading = false, atTop = false, 
     if (!items.length) {
       const s = section.section;
       return (
-        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
+        <SectionShell id={s.id} container={s.container} tablet={s.tablet} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
           <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} config={s.header}
             description={resolveDescription(s.type, s.header)} link={resolveViewAll(s.type, s.header)} />
           <p className="text-sm text-stone-600 dark:text-stone-400">{section.emptyMessage}</p>
@@ -115,7 +124,7 @@ export function HomepageSection({ section, firstHeading = false, atTop = false, 
       const block = <GlobalBlock block={section.block} presentation={s.presentation} eyebrow={s.eyebrow} />;
       if (!hasContainer(s.container) && !hasMobile(s.mobile)) return block;
       return (
-        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} label={section.block.name}>
+        <SectionShell id={s.id} container={s.container} tablet={s.tablet} mobile={s.mobile} background={section.background} label={section.block.name}>
           {block}
         </SectionShell>
       );
@@ -128,14 +137,14 @@ export function HomepageSection({ section, firstHeading = false, atTop = false, 
       const s = section.section as Extract<HomeSection, { type: 'featured' }>;
       const [lead, ...others] = section.articles;
       return (
-        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} label={s.label || 'Featured stories'}>
+        <SectionShell id={s.id} container={s.container} tablet={s.tablet} mobile={s.mobile} background={section.background} label={s.label || 'Featured stories'}>
           <SectionHeader id={s.id} eyebrow={s.label} title="" variant="label" config={s.header}
             description={resolveDescription(s.type, s.header)} link={resolveViewAll(s.type, s.header)} />
-          {s.layout === 'grid' ? <ItemGrid base="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" grid={s.grid} mobile={s.mobile}>{section.articles.map((a) => <ArticleCard key={a.id} article={a} variant={variantOf(s.cards, 'standard')} cards={s.cards} />)}</ItemGrid> : <>
-          <div className="mb-6"><ArticleCard article={lead} variant="lead" cards={s.cards} /></div>
+          {s.layout === 'grid' ? <ItemGrid base="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" grid={s.grid} tablet={s.tablet} mobile={s.mobile}>{section.articles.map((a) => <ArticleCard key={a.id} article={a} variant={variantOf(s.cards, 'standard')} cards={s.cards} responsive={rp(s)} />)}</ItemGrid> : <>
+          <div className="mb-6"><ArticleCard article={lead} variant="lead" cards={s.cards} responsive={rp(s)} /></div>
           {others.length > 0 && (
-            <ItemGrid base="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" grid={s.grid} mobile={s.mobile}>
-              {others.map((a) => <ArticleCard key={a.id} article={a} variant="standard" cards={s.cards} />)}
+            <ItemGrid base="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" grid={s.grid} tablet={s.tablet} mobile={s.mobile}>
+              {others.map((a) => <ArticleCard key={a.id} article={a} variant="standard" cards={s.cards} responsive={rp(s)} />)}
             </ItemGrid>
           )}
           </>}
@@ -155,10 +164,10 @@ export function HomepageSection({ section, firstHeading = false, atTop = false, 
           ? s.header.archiveCta ?? null
           : s.moreLink && { label: DEFAULT_ARCHIVE_LABEL, href: s.moreLink.href };
         return (
-          <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
+          <SectionShell id={s.id} container={s.container} tablet={s.tablet} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
             <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={link} config={s.header}
               description={resolveDescription(s.type, s.header)} />
-            {leadArticle && <div className="mb-8"><ArticleCard article={leadArticle} variant="lead" cards={s.cards} /></div>}
+            {leadArticle && <div className="mb-8"><ArticleCard article={leadArticle} variant="lead" cards={s.cards} responsive={rp(s)} /></div>}
             {/* COR-04C-02: with no supporting links to carry, an editorial
                 sidebar stops being a column and becomes a strip under the
                 secondary grid, so the archive call to action and any
@@ -173,14 +182,14 @@ export function HomepageSection({ section, firstHeading = false, atTop = false, 
               >
                 {/* The 8/4 split and the 2-up secondary grid are this layout's
                     definition, so only the gaps are configurable here. */}
-                <ItemGrid base={`lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-6${dress(s.cards, 'secondary')}`} grid={s.grid} mobile={s.mobile}>
-                  {secondary.map((a) => <ArticleCard key={a.id} article={a} variant="standard" cards={s.cards} />)}
+                <ItemGrid base={`lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-6${dress(s.cards, 'secondary')}`} grid={s.grid} tablet={s.tablet} mobile={s.mobile}>
+                  {secondary.map((a) => <ArticleCard key={a.id} article={a} variant="standard" cards={s.cards} responsive={rp(s)} />)}
                 </ItemGrid>
                 <div className={`lg:col-span-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] p-5${dress(s.cards, 'panel')}`}>
                   <h3 className={`text-xs font-bold uppercase tracking-wider text-stone-900 dark:text-stone-200 mb-4 pb-2 border-b border-stone-100 dark:border-stone-800${dress(s.cards, 'panelHeading')}`}>{s.header?.sidebarHeading ?? DEFAULT_SIDEBAR_HEADING}</h3>
                   <div className={`divide-y divide-stone-100 dark:divide-stone-800/80${dress(s.cards, 'rows')}`}>
                     {compact.length > 0
-                      ? compact.map((a) => <ArticleCard key={a.id} article={a} variant="compact" cards={s.cards} />)
+                      ? compact.map((a) => <ArticleCard key={a.id} article={a} variant="compact" cards={s.cards} responsive={rp(s)} />)
                       : <p className="text-xs text-stone-500 py-3 dark:text-stone-400">Explore additional sport sections below.</p>}
                   </div>
                   {archive && (
@@ -195,16 +204,16 @@ export function HomepageSection({ section, firstHeading = false, atTop = false, 
         );
       }
       return (
-        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
+        <SectionShell id={s.id} container={s.container} tablet={s.tablet} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
           <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={link} config={s.header}
             description={resolveDescription(s.type, s.header)} />
           {s.layout === 'grid' ? (
-            <ItemGrid base="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" grid={s.grid} mobile={s.mobile}>
-              {section.articles.map((a) => <ArticleCard key={a.id} article={a} variant={variantOf(s.cards, 'standard')} cards={s.cards} />)}
+            <ItemGrid base="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" grid={s.grid} tablet={s.tablet} mobile={s.mobile}>
+              {section.articles.map((a) => <ArticleCard key={a.id} article={a} variant={variantOf(s.cards, 'standard')} cards={s.cards} responsive={rp(s)} />)}
             </ItemGrid>
           ) : (
             <div className={`rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#121417] px-5 divide-y divide-stone-100 dark:divide-stone-800/80${dress(s.cards, 'list')}${dress(s.cards, 'rows')}`}>
-              {section.articles.map((a) => <ArticleCard key={a.id} article={a} variant="compact" cards={s.cards} />)}
+              {section.articles.map((a) => <ArticleCard key={a.id} article={a} variant="compact" cards={s.cards} responsive={rp(s)} />)}
             </div>
           )}
         </SectionShell>
@@ -214,11 +223,11 @@ export function HomepageSection({ section, firstHeading = false, atTop = false, 
     case 'featuredEvents': {
       const s = section.section;
       return (
-        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
+        <SectionShell id={s.id} container={s.container} tablet={s.tablet} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
           <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={resolveViewAll(s.type, s.header)} config={s.header}
             description={resolveDescription(s.type, s.header)} />
-          <ItemGrid base="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6" grid={s.grid} mobile={s.mobile}>
-            {section.events.map((evt) => <EventCard key={evt.id} event={evt} cards={s.cards} />)}
+          <ItemGrid base="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6" grid={s.grid} tablet={s.tablet} mobile={s.mobile}>
+            {section.events.map((evt) => <EventCard key={evt.id} event={evt} cards={s.cards} responsive={rp(s)} />)}
           </ItemGrid>
         </SectionShell>
       );
@@ -227,11 +236,11 @@ export function HomepageSection({ section, firstHeading = false, atTop = false, 
     case 'sportsGrid': {
       const s = section.section;
       return (
-        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
+        <SectionShell id={s.id} container={s.container} tablet={s.tablet} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`}>
           <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} link={resolveViewAll(s.type, s.header)} config={s.header}
             description={resolveDescription(s.type, s.header)} />
-          <ItemGrid base="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4" grid={s.grid} mobile={s.mobile}>
-            {section.sports.map((sp) => <SportTile key={sp.id} sport={sp} cards={s.cards} />)}
+          <ItemGrid base="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4" grid={s.grid} tablet={s.tablet} mobile={s.mobile}>
+            {section.sports.map((sp) => <SportTile key={sp.id} sport={sp} cards={s.cards} responsive={rp(s)} />)}
           </ItemGrid>
         </SectionShell>
       );
@@ -246,11 +255,11 @@ export function HomepageSection({ section, firstHeading = false, atTop = false, 
     case 'upcomingEditions': {
       const s = section.section;
       return (
-        <SectionShell id={s.id} container={s.container} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`} className="rounded-2xl bg-stone-100 dark:bg-stone-900/60 p-6 sm:p-8 border border-stone-200 dark:border-stone-800">
+        <SectionShell id={s.id} container={s.container} tablet={s.tablet} mobile={s.mobile} background={section.background} labelledBy={`${s.id}-heading`} className="rounded-2xl bg-stone-100 dark:bg-stone-900/60 p-6 sm:p-8 border border-stone-200 dark:border-stone-800">
           <SectionHeader id={s.id} eyebrow={s.eyebrow} title={s.title} variant="panel" config={s.header}
             description={resolveDescription(s.type, s.header)} link={resolveViewAll(s.type, s.header)} />
-          <ItemGrid base="grid grid-cols-1 md:grid-cols-3 gap-6" grid={s.grid} mobile={s.mobile}>
-            {section.editions.map((ed) => <UpcomingEditionCard key={ed.id} edition={ed} cards={s.cards} />)}
+          <ItemGrid base="grid grid-cols-1 md:grid-cols-3 gap-6" grid={s.grid} tablet={s.tablet} mobile={s.mobile}>
+            {section.editions.map((ed) => <UpcomingEditionCard key={ed.id} edition={ed} cards={s.cards} responsive={rp(s)} />)}
           </ItemGrid>
         </SectionShell>
       );

@@ -14,12 +14,15 @@ import React from 'react';
 import Link from 'next/link';
 import type { ResolvedSection } from '../../../server/services/public/siteLayout';
 import type { SectionCards } from '../../lib/siteExperience/types';
+import { cardAppearance, type CardResponsive } from './cardAppearance';
 
 export type UpcomingEditionItem = Extract<ResolvedSection, { type: 'upcomingEditions' }>['editions'][number];
 
 /** SS-DEV-03D: metadata visibility from the owning section. Absent = shown. */
-export const UpcomingEditionCard: React.FC<{ edition: UpcomingEditionItem; cards?: SectionCards }> = ({ edition: ed, cards }) => (
-  <Link href={ed.url} className="group p-5 rounded-xl bg-surface-raised border border-stone-200 dark:border-stone-800 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
+export const UpcomingEditionCard: React.FC<{ edition: UpcomingEditionItem; cards?: SectionCards; responsive?: CardResponsive }> = ({ edition: ed, cards, responsive }) => {
+  const a = cardAppearance(cards, responsive);
+  return (
+  <Link href={ed.url} className={`group p-5 rounded-xl bg-surface-raised border border-stone-200 dark:border-stone-800 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between ${a.className}`.trim()} {...a.attrs} style={a.style}>
     <div>
       <div className="flex items-center justify-between text-xs text-accent font-semibold mb-2">
         <span>{ed.sportName}</span>
@@ -38,3 +41,4 @@ export const UpcomingEditionCard: React.FC<{ edition: UpcomingEditionItem; cards
     </div>
   </Link>
 );
+};
