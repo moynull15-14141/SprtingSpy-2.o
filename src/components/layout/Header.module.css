@@ -1,0 +1,187 @@
+/*
+ * SS-DEV-04X-P02 §5 — header and navigation appearance.
+ *
+ * The same engine as the section design system: closed vocabularies arrive as
+ * `data-*` attributes on the masthead root and are matched here; validated
+ * colours arrive as custom properties. CSS Modules are unlayered, so these
+ * rules beat the Tailwind utilities the header's markup already carries,
+ * whatever their specificity.
+ *
+ * The DEFAULT is the Signature Editorial masthead: `.header` alone re-declares
+ * exactly the background the markup used to paint inline, so a navigation
+ * document with no appearance renders byte for byte as before. Nothing here
+ * adds, moves or removes a zone, a link, the search control, the account
+ * controls, the theme switch or the mobile menu — those are structure.
+ *
+ * A surface role re-points the SAME token contract :root declares, so every
+ * descendant keeps resolving var(--ss-ink) and the header alone changes what
+ * "ink" means inside itself. That is why no descendant colour rule appears
+ * below: SS-DEV-04X-P01 proved those cannot be made to work.
+ */
+
+/* ── Surface roles ─────────────────────────────────────────────────────── */
+.header[data-header-surface='surface'] { --ss-header-surface: rgb(255 255 255 / 0.95); }
+.header[data-header-surface='subtle'] { --ss-header-surface: rgb(250 250 249 / 0.96); }
+.header[data-header-surface='accent'] { --ss-header-surface: rgb(255 251 235 / 0.96); }
+.header[data-header-surface='inverse'] { --ss-header-surface: rgb(28 25 23 / 0.96); }
+:global(.dark) .header[data-header-surface='surface'] { --ss-header-surface: rgb(18 20 23 / 0.95); }
+:global(.dark) .header[data-header-surface='subtle'] { --ss-header-surface: rgb(28 25 23 / 0.96); }
+:global(.dark) .header[data-header-surface='accent'] { --ss-header-surface: rgb(43 29 6 / 0.96); }
+:global(.dark) .header[data-header-surface='inverse'] { --ss-header-surface: rgb(12 10 9 / 0.96); }
+
+/* The inverse masthead is dark in BOTH themes, so it carries the on-dark
+   foreground set unconditionally — the same set SectionShell declares. */
+.header[data-header-surface='inverse'] {
+  --ss-ink: #f5f5f4;
+  --ss-ink-strong: #ffffff;
+  --ss-ink-soft: #d6d3d1;
+  --ss-ink-muted: #a8a29e;
+  --ss-line: #44403c;
+  --ss-line-strong: #57534e;
+  --ss-accent: #fbbf24;
+  --ss-accent-strong: #fcd34d;
+  --ss-surface: #1c1917;
+  --ss-surface-raised: #292524;
+  --ss-surface-sunken: #0c0a09;
+}
+
+/* ── Validated colours. A colour always wins over the role. ────────────── */
+.header[data-header-ink='custom'] {
+  --ss-ink: var(--ss-header-ink-custom);
+  --ss-ink-strong: var(--ss-header-ink-custom);
+  /* Soft and muted ink stay legible by mixing toward the masthead surface
+     rather than toward an assumed white or black. */
+  --ss-ink-soft: color-mix(in srgb, var(--ss-header-ink-custom) 84%, transparent);
+  --ss-ink-muted: color-mix(in srgb, var(--ss-header-ink-custom) 68%, transparent);
+}
+.header[data-header-accent='custom'] {
+  --ss-accent: var(--ss-header-accent-custom);
+  --ss-accent-strong: var(--ss-header-accent-custom);
+}
+.header[data-header-border='custom'] {
+  --ss-line: var(--ss-header-border-custom);
+  --ss-line-strong: var(--ss-header-border-custom);
+}
+.header { background-color: var(--ss-header-surface-custom, var(--ss-header-surface, rgb(255 255 255 / 0.95))); }
+:global(.dark) .header { background-color: var(--ss-header-surface-custom, var(--ss-header-surface, rgb(12 13 14 / 0.95))); }
+
+/* ── Divider under the masthead ────────────────────────────────────────── */
+.header[data-header-divider='none'] { border-bottom-width: 0; }
+.header[data-header-divider='hairline'] { border-bottom-width: 1px; }
+.header[data-header-divider='standard'] { border-bottom-width: 2px; }
+.header[data-header-divider='none'] :global(.site-header-nav) { border-top-width: 0; }
+.header[data-header-divider='standard'] :global(.site-header-nav) { border-top-width: 2px; }
+
+/* ── Masthead height ───────────────────────────────────────────────────────
+ * The masthead is ONE row below 768px and a two-row grid above it (the
+ * wordmark row, then the navigation row under a hairline), so a height has to
+ * be expressed differently on each side of that breakpoint: a row height
+ * below, the grid's first track above. `--ss-masthead-h` is re-declared with
+ * it, because the fixed Sports panel positions against that variable. */
+@media (min-width: 768px) {
+  .header[data-header-height='compact'] :global(.site-header-row) { grid-template-rows: 3.5rem auto; }
+  .header[data-header-height='normal'] :global(.site-header-row) { grid-template-rows: 4.5rem auto; }
+  .header[data-header-height='tall'] :global(.site-header-row) { grid-template-rows: 5.5rem auto; }
+  .header[data-header-height='compact'] { --ss-masthead-h: 6.75rem; }
+  .header[data-header-height='normal'] { --ss-masthead-h: 7.75rem; }
+  .header[data-header-height='tall'] { --ss-masthead-h: 8.75rem; }
+}
+
+/* ── Horizontal padding of the masthead frame ─────────────────────────── */
+.header[data-header-padding='compact'] :global(.site-header-frame) { padding-left: 0.5rem; padding-right: 0.5rem; }
+.header[data-header-padding='normal'] :global(.site-header-frame) { padding-left: 0.75rem; padding-right: 0.75rem; }
+.header[data-header-padding='spacious'] :global(.site-header-frame) { padding-left: 1.5rem; padding-right: 1.5rem; }
+
+/* ── Brand and wordmark ───────────────────────────────────────────────── */
+.header[data-brand-size='sm'] :global(.site-header-brand) a > span:first-child { font-size: 1rem; }
+.header[data-brand-size='md'] :global(.site-header-brand) a > span:first-child { font-size: 1.25rem; }
+.header[data-brand-size='lg'] :global(.site-header-brand) a > span:first-child { font-size: 1.5rem; }
+
+/* ── Navigation typography and spacing ────────────────────────────────── */
+.header[data-nav-size='xs'] :global(.site-header-nav) { font-size: 0.75rem; }
+.header[data-nav-size='sm'] :global(.site-header-nav) { font-size: 0.8125rem; }
+.header[data-nav-size='md'] :global(.site-header-nav) { font-size: 0.9375rem; }
+.header[data-nav-spacing='tight'] :global(.site-header-nav) { column-gap: 0.875rem; }
+.header[data-nav-spacing='normal'] :global(.site-header-nav) { column-gap: 1.5rem; }
+.header[data-nav-spacing='loose'] :global(.site-header-nav) { column-gap: 2.5rem; }
+.header[data-nav-weight='normal'] [data-nav-item] { font-weight: 400; }
+.header[data-nav-weight='medium'] [data-nav-item] { font-weight: 500; }
+.header[data-nav-weight='semibold'] [data-nav-item] { font-weight: 600; }
+.header[data-nav-weight='bold'] [data-nav-item] { font-weight: 700; }
+.header[data-nav-case='upper'] [data-nav-item] { text-transform: uppercase; }
+.header[data-nav-case='normal'] [data-nav-item] { text-transform: none; letter-spacing: normal; }
+
+/* ── Active and hover states ──────────────────────────────────────────── */
+.header[data-nav-active-style='color'] [data-nav-item][data-nav-active='true'] { font-weight: inherit; color: var(--ss-accent); }
+.header[data-nav-active-style='bold'] [data-nav-item][data-nav-active='true'] { font-weight: 800; color: var(--ss-ink); }
+.header[data-nav-active-style='underline'] [data-nav-item][data-nav-active='true'] {
+  color: var(--ss-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--ss-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+.header[data-nav-hover-style='underline'] [data-nav-item]:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--ss-accent);
+  text-underline-offset: 6px;
+}
+.header[data-nav-hover-style='color'] [data-nav-item]:hover { color: var(--ss-accent); text-decoration: none; }
+
+/* ── Dropdown panels: the Sports menu, the account menu, the search popover.
+      The panel carries the role; its own descendants keep resolving the
+      tokens the panel re-points, exactly as a section's cards do. ─────── */
+.header[data-dropdown-surface='raised'] [data-dropdown] { background-color: #ffffff; }
+.header[data-dropdown-surface='sunken'] [data-dropdown] { background-color: #fafaf9; }
+.header[data-dropdown-surface='inverse'] [data-dropdown] {
+  background-color: #1c1917;
+  --ss-ink: #f5f5f4;
+  --ss-ink-soft: #d6d3d1;
+  --ss-ink-muted: #a8a29e;
+  --ss-line: #44403c;
+  --ss-accent: #fbbf24;
+  color: #f5f5f4;
+}
+:global(.dark) .header[data-dropdown-surface='raised'] [data-dropdown] { background-color: #292524; }
+:global(.dark) .header[data-dropdown-surface='sunken'] [data-dropdown] { background-color: #0c0a09; }
+.header[data-dropdown-custom='set'] [data-dropdown] { background-color: var(--ss-dropdown-surface-custom); }
+.header[data-dropdown-ink='custom'] [data-dropdown] {
+  color: var(--ss-dropdown-ink-custom);
+  --ss-ink: var(--ss-dropdown-ink-custom);
+  --ss-ink-soft: color-mix(in srgb, var(--ss-dropdown-ink-custom) 84%, transparent);
+  --ss-ink-muted: color-mix(in srgb, var(--ss-dropdown-ink-custom) 68%, transparent);
+}
+
+/* ── Phone overrides. Disjoint from the desktop rules by media query, so a
+      phone value can never change what a desktop renders. ─────────────── */
+@media (max-width: 767px) {
+  /* The base height also applies to a phone, until a phone override replaces
+     it: the two sets sit in this one block, so the later rule wins. */
+  .header[data-header-height='compact'] :global(.site-header-row) { height: 3.5rem; }
+  .header[data-header-height='normal'] :global(.site-header-row) { height: 4rem; }
+  .header[data-header-height='tall'] :global(.site-header-row) { height: 4.75rem; }
+  .header[data-header-height='compact'] { --ss-masthead-h: 3.5rem; }
+  .header[data-header-height='normal'] { --ss-masthead-h: 4rem; }
+  .header[data-header-height='tall'] { --ss-masthead-h: 4.75rem; }
+  .header[data-mobile-height='compact'] :global(.site-header-row) { height: 3rem; }
+  .header[data-mobile-height='normal'] :global(.site-header-row) { height: 4rem; }
+  .header[data-mobile-height='tall'] :global(.site-header-row) { height: 4.75rem; }
+  .header[data-mobile-height='compact'] { --ss-masthead-h: 3rem; }
+  .header[data-mobile-height='normal'] { --ss-masthead-h: 4rem; }
+  .header[data-mobile-height='tall'] { --ss-masthead-h: 4.75rem; }
+  .header[data-mobile-padding='compact'] :global(.site-header-frame) { padding-left: 0.5rem; padding-right: 0.5rem; }
+  .header[data-mobile-padding='normal'] :global(.site-header-frame) { padding-left: 0.75rem; padding-right: 0.75rem; }
+  .header[data-mobile-padding='spacious'] :global(.site-header-frame) { padding-left: 1.25rem; padding-right: 1.25rem; }
+  .header[data-mobile-brand-size='sm'] :global(.site-header-brand) a > span:first-child { font-size: 0.9375rem; }
+  .header[data-mobile-brand-size='md'] :global(.site-header-brand) a > span:first-child { font-size: 1.125rem; }
+  .header[data-mobile-brand-size='lg'] :global(.site-header-brand) a > span:first-child { font-size: 1.375rem; }
+  .header[data-mobile-nav-size='xs'] :global(.site-header-mobile-nav) { font-size: 0.75rem; }
+  .header[data-mobile-nav-size='sm'] :global(.site-header-mobile-nav) { font-size: 0.875rem; }
+  .header[data-mobile-nav-size='md'] :global(.site-header-mobile-nav) { font-size: 1rem; }
+  .header[data-mobile-nav-spacing='tight'] :global(.site-header-mobile-nav) { row-gap: 0.25rem; }
+  .header[data-mobile-nav-spacing='normal'] :global(.site-header-mobile-nav) { row-gap: 0.5rem; }
+  .header[data-mobile-nav-spacing='loose'] :global(.site-header-mobile-nav) { row-gap: 1rem; }
+}
+
+/* The announcement bar is a SIBLING of the header, so its two colours are
+   applied by the global rule in index.css rather than from this scope. */

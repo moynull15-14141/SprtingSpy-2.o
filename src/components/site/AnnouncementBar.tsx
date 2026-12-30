@@ -19,12 +19,25 @@
  */
 import React from 'react';
 import type { ResolvedAnnouncement } from '../../../server/services/public/siteLayout';
+import type { HeaderAppearance } from '../../lib/siteExperience/types';
+import { announcementVariables } from '../../lib/siteExperience/headerAppearance';
 import { SiteLink } from './SiteLink';
 
-export function AnnouncementBar({ items }: { items: ResolvedAnnouncement[] }) {
+/**
+ * SS-DEV-04X-P02 §5: the bar can take a surface and a text colour from the
+ * header document. Both are optional validated colours; with neither set the
+ * bar renders exactly as before, and nothing about WHICH announcements appear
+ * is touched — enablement, scheduling, priority and the two-item cap all still
+ * happen in the resolver.
+ */
+export function AnnouncementBar({ items, appearance }: { items: ResolvedAnnouncement[]; appearance?: HeaderAppearance }) {
   if (!items.length) return null;
+  const vars = announcementVariables(appearance);
+  const custom = Object.keys(vars).length > 0;
   return (
-    <div role="region" aria-label="Announcements" className="site-announcements border-b border-line">
+    <div role="region" aria-label="Announcements" data-announce={custom ? 'custom' : undefined}
+      style={custom ? (vars as React.CSSProperties) : undefined}
+      className="site-announcements border-b border-line">
       {items.slice(0, 2).map((a, index) => {
         const breaking = a.variant === 'breaking';
         // Author-set label first; otherwise the wording this variant has

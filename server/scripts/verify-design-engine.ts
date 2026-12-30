@@ -12,6 +12,9 @@
  */
 import { checkDocument, validateCustomPresets, ConfigError } from '../../src/lib/siteExperience/validate';
 import {
+  announcementVariables, footerAttributes, footerVariables, headerAttributes, headerVariables,
+} from '../../src/lib/siteExperience/headerAppearance';
+import {
   appearanceDiff, appearanceSize, applyAppearance, clearAllAppearance, clearAppearanceField,
   clearAppearanceGroup, duplicateSection, extractAppearance, hasAppearance, narrowAppearance,
 } from '../../src/lib/siteExperience/appearance';
@@ -21,7 +24,10 @@ import { contrastRatio, judgeContrast, readableInk, SURFACE_COLORS, AA_NORMAL } 
 import {
   CARD_SURFACES, CARD_PADDINGS, CARD_BORDERS, CARD_RADII, CARD_SHADOWS, CARD_GAPS,
   META_LAYOUTS, META_ALIGNMENTS, TEXT_SIZES, TEXT_WEIGHTS, LINE_HEIGHTS, TEXT_MEASURES,
-  TEXT_COLOR_ROLES, GRADIENT_DIRECTIONS,
+  TEXT_COLOR_ROLES, GRADIENT_DIRECTIONS, CONTAINER_PADDINGS,
+  HEADER_SURFACES, HEADER_HEIGHTS, HEADER_PADDINGS, BRAND_SIZES, NAV_SIZES, NAV_SPACINGS, NAV_CASES,
+  NAV_ACTIVE_STYLES, NAV_HOVER_STYLES, HEADER_DIVIDERS, DROPDOWN_SURFACES,
+  FOOTER_SURFACES, FOOTER_COLUMN_COUNTS, FOOTER_GAPS, SOCIAL_SIZES, SOCIAL_STYLES,
 } from '../../src/lib/siteExperience/types';
 import type { HomeSection, HomepageConfig } from '../../src/lib/siteExperience/types';
 
@@ -348,6 +354,94 @@ for (const [role, pair] of Object.entries(SURFACE_COLORS)) {
     try { validateCustomPresets(value); } catch (e) { threw = e instanceof ConfigError; }
     check(threw, `the preset store rejects ${what}`);
   }
+}
+
+// ── 12. SS-DEV-04X-P02 §5/§6: the header and footer appearance contract ───
+{
+  const nav = (appearance?: object) => checkDocument('navigation', {
+    items: [{ id: 'home', kind: 'link', label: 'Home', mobileLabel: '', href: '/', icon: 'none', desktop: true, mobile: true, newTab: false }],
+    ...(appearance ? { appearance } : {}),
+  });
+  const foot = (appearance?: object) => checkDocument('footer', {
+    tagline: 'T', notes: [], copyright: 'C', statusText: 'S', columns: [], social: [],
+    ...(appearance ? { appearance } : {}),
+  });
+
+  // Legacy compatibility: no appearance in, no appearance out.
+  const legacyNav = nav();
+  check(legacyNav.ok && !('appearance' in (legacyNav.value as object)),
+    'a navigation document with no appearance gains no appearance key');
+  const legacyFoot = foot();
+  check(legacyFoot.ok && !('appearance' in (legacyFoot.value as object)),
+    'a footer document with no appearance gains no appearance key');
+  check(nav({}).ok && !('appearance' in (nav({}).value as object)),
+    'an empty header appearance group is stored as nothing at all');
+  check(foot({}).ok && !('appearance' in (foot({}).value as object)),
+    'an empty footer appearance group is stored as nothing at all');
+
+  // Every value of every header vocabulary is accepted.
+  const headerVocab: [string, readonly string[]][] = [
+    ['surface', HEADER_SURFACES], ['height', HEADER_HEIGHTS], ['padding', HEADER_PADDINGS],
+    ['brandSize', BRAND_SIZES], ['navSize', NAV_SIZES], ['navSpacing', NAV_SPACINGS],
+    ['navWeight', TEXT_WEIGHTS], ['navCase', NAV_CASES], ['activeStyle', NAV_ACTIVE_STYLES],
+    ['hoverStyle', NAV_HOVER_STYLES], ['divider', HEADER_DIVIDERS], ['dropdownSurface', DROPDOWN_SURFACES],
+  ];
+  let headerOk = true;
+  for (const [field, values] of headerVocab) for (const v of values) if (!nav({ [field]: v }).ok) { headerOk = false; console.log(`   header ${field}=${v} rejected: ${nav({ [field]: v }).error}`); }
+  check(headerOk, 'every value of every header vocabulary is accepted');
+  for (const [field] of headerVocab) check(!nav({ [field]: 'nonsense' }).ok, `the header rejects a nonsense ${field}`);
+  check(!nav({ nonsense: 'x' }).ok, 'the header rejects an unknown appearance field');
+  for (const k of ['surfaceColor', 'textColor', 'accentColor', 'borderColor', 'dropdownSurfaceColor', 'dropdownTextColor', 'announcementSurfaceColor', 'announcementTextColor']) {
+    check(nav({ [k]: '#1C1917' }).ok, `the header accepts a validated ${k}`);
+    check(!nav({ [k]: 'red' }).ok, `the header rejects a non-hex ${k}`);
+  }
+  const lowered = nav({ surfaceColor: '#1C1917' });
+  check(lowered.ok && (lowered.value as { appearance?: { surfaceColor?: string } }).appearance?.surfaceColor === '#1c1917',
+    'a header colour is stored lower-case');
+
+  // The phone group is independent and stored separately.
+  const both = nav({ height: 'tall', mobile: { height: 'compact' } });
+  const ha = (both.value as { appearance?: { height?: string; mobile?: { height?: string } } }).appearance;
+  check(both.ok && ha?.height === 'tall' && ha?.mobile?.height === 'compact',
+    'a header phone override is stored beside the desktop value, not instead of it');
+  check(nav({ mobile: {} }).ok && !('mobile' in ((nav({ mobile: {} }).value as { appearance?: object }).appearance ?? {})),
+    'an empty header phone group is stored as nothing');
+  check(!nav({ mobile: { navCase: 'upper' } }).ok,
+    'the header phone group takes only the five responsive controls');
+
+  // Footer vocabularies.
+  const footerVocab: [string, readonly string[]][] = [
+    ['surface', FOOTER_SURFACES], ['gap', FOOTER_GAPS], ['padding', CONTAINER_PADDINGS], ['divider', HEADER_DIVIDERS],
+    ['headingSize', TEXT_SIZES], ['headingWeight', TEXT_WEIGHTS], ['linkSize', TEXT_SIZES], ['linkSpacing', FOOTER_GAPS],
+    ['brandSize', BRAND_SIZES], ['taglineSize', TEXT_SIZES], ['socialSize', SOCIAL_SIZES], ['socialStyle', SOCIAL_STYLES],
+  ];
+  let footerOk = true;
+  for (const [field, values] of footerVocab) for (const v of values) if (!foot({ [field]: v }).ok) { footerOk = false; console.log(`   footer ${field}=${v} rejected: ${foot({ [field]: v }).error}`); }
+  check(footerOk, 'every value of every footer vocabulary is accepted');
+  check(FOOTER_COLUMN_COUNTS.every((n) => foot({ columns: n }).ok), 'the footer accepts each supported column count');
+  check(!foot({ columns: 5 }).ok && !foot({ columns: '3' }).ok, 'the footer rejects an unsupported column count');
+  check(foot({ mobile: { columns: 2, align: 'center' } }).ok, 'the footer accepts its phone overrides');
+  check(!foot({ mobile: { columns: 3 } }).ok, 'a phone footer takes one or two columns, never three');
+  check(!foot({ nonsense: 1 }).ok, 'the footer rejects an unknown appearance field');
+
+  // The renderers emit nothing for an absent appearance, and never a class.
+  check(Object.keys(headerAttributes(undefined)).length === 0 && Object.keys(headerVariables(undefined)).length === 0,
+    'an unconfigured header emits no attribute and no variable');
+  check(Object.keys(footerAttributes(undefined)).length === 0 && Object.keys(footerVariables(undefined)).length === 0,
+    'an unconfigured footer emits no attribute and no variable');
+  const attrs = headerAttributes({ surface: 'inverse', textColor: '#ffffff', navSize: 'md', mobile: { height: 'compact' } });
+  const emitted = Object.entries(attrs).filter(([, v]) => v !== undefined);
+  check(emitted.length === 4, 'only the controls that are set emit an attribute', JSON.stringify(emitted));
+  check(attrs['data-header-surface'] === 'inverse' && attrs['data-header-ink'] === 'custom' && attrs['data-mobile-height'] === 'compact',
+    'a colour emits "custom" and a vocabulary emits its own value');
+  check(headerVariables({ textColor: '#1c1917' })['--ss-header-ink-custom'] === '#1c1917',
+    'a validated header colour reaches the stylesheet as a custom property');
+  check(Object.keys(announcementVariables({ surface: 'inverse' })).length === 0
+    && announcementVariables({ announcementSurfaceColor: '#1c1917' })['--ss-announce-surface'] === '#1c1917',
+    'the announcement bar takes only its own two colours');
+  const fattrs = footerAttributes({ columns: 3, mobile: { columns: 2 } });
+  check(fattrs['data-footer-columns'] === '3' && fattrs['data-mobile-columns'] === '2',
+    'a footer column count reaches the stylesheet as a string attribute');
 }
 
 console.log(`\n${failed === 0 ? 'ALL PASS' : 'FAILURES'}  PASS=${passed} FAIL=${failed}`);

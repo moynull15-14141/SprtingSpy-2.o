@@ -16,7 +16,9 @@ import { Button } from '../ui/Button';
 import { Avatar } from '../ui/Avatar';
 import { SportIcon, GroupGlyph } from '../ui/SportIcon';
 import { SiteLink } from '../site/SiteLink';
-import type { NavItem } from '../../lib/siteExperience/types';
+import type { HeaderAppearance, NavItem } from '../../lib/siteExperience/types';
+import { headerAttributes, headerVariables } from '../../lib/siteExperience/headerAppearance';
+import styles from './Header.module.css';
 
 /** Roles that can open the CMS (the /admin access gate enforces the same list). */
 const STAFF_ROLES = ['Admin', 'Editor', 'Author'];
@@ -28,6 +30,12 @@ interface HeaderProps {
   navigation: NavItem[];
   /** PHASE H: site name from Admin → Settings (defaults to the built-in brand). */
   siteName?: string;
+  /**
+   * SS-DEV-04X-P02 §5: the masthead's appearance, from the navigation
+   * document. Absent — or empty — renders the Signature Editorial masthead
+   * exactly as it rendered before these controls existed.
+   */
+  appearance?: HeaderAppearance;
 }
 
 /**
@@ -48,7 +56,7 @@ function useDismissible(open: boolean, close: () => void, wrapper: React.RefObje
   useEffect(() => { close(); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) => {
+export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName, appearance }) => {
   const brandName = siteName && siteName !== BRANDING.name ? siteName : BRANDING.shortName;
   const { currentPath, navigate, theme, themePreference, setThemePreference, currentUser, isAuthenticated, login, logout, features } = useSite();
   const [isSportsMenuOpen, setIsSportsMenuOpen] = useState(false);
@@ -130,7 +138,11 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
   };
 
   return (
-    <header className="site-header sticky top-0 z-40 bg-white/95 dark:bg-[#0c0d0e]/95 backdrop-blur-md border-b border-line transition-colors">
+    <header
+      className={`site-header ${styles.header} sticky top-0 z-40 backdrop-blur-md border-b border-line transition-colors`}
+      {...headerAttributes(appearance)}
+      style={headerVariables(appearance) as React.CSSProperties}
+    >
       <div className="site-header-frame max-w-[120rem] mx-auto px-3 sm:px-6 lg:px-8">
         {/* SS-DEV-04B — the centred two-row editorial masthead. From md up the
             row becomes a 3x2 grid: the wordmark takes the middle column of row
@@ -188,6 +200,7 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
                 aria-expanded={isSportsMenuOpen}
                 aria-controls="sports-menu-panel"
                 data-nav-item={item.id}
+                data-nav-active={isActive('/sports') || isSportsMenuOpen ? 'true' : undefined}
                 className={`flex items-center gap-1 uppercase transition-colors py-2 cursor-pointer ${
                   isActive('/sports') || isSportsMenuOpen
                     ? 'text-accent font-bold'
@@ -212,6 +225,7 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
                   id="sports-menu-panel"
                   ref={sportsPanelRef}
                   data-testid="sports-menu"
+                  data-dropdown="sports"
                   onKeyDown={(e) => {
                     const move = e.key === 'ArrowDown' ? 'next' : e.key === 'ArrowUp' ? 'previous' : e.key === 'Home' ? 'first' : e.key === 'End' ? 'last' : null;
                     if (move) { e.preventDefault(); focusSportsLink(move); }
@@ -300,6 +314,7 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
                 ref={searchButtonRef}
                 type="button"
                 data-nav-item={item.id}
+                data-nav-active={isActive('/search') || isSearchOpen ? 'true' : undefined}
                 aria-expanded={isSearchOpen}
                 aria-controls="header-search-panel"
                 onClick={() => {
@@ -321,6 +336,7 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
               href={item.href}
               newTab={item.newTab}
               data-nav-item={item.id}
+              data-nav-active={item.href.startsWith('/') && isActive(item.href.replace(/\/$/, '') || '/') ? 'true' : undefined}
               onClick={() => setIsSportsMenuOpen(false)}
               className={`transition-colors py-2 cursor-pointer ${
                 item.href.startsWith('/') && isActive(item.href.replace(/\/$/, '') || '/')
@@ -383,6 +399,7 @@ export const Header: React.FC<HeaderProps> = ({ sports, navigation, siteName }) 
 
               {isUserMenuOpen && (
                 <div
+                  data-dropdown="account"
                   className="absolute right-0 mt-2 w-64 rounded-xl bg-white dark:bg-stone-900 shadow-xl border border-stone-200 dark:border-stone-800 p-2 z-50"
                 >
                   {isAuthenticated ? (

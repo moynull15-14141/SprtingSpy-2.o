@@ -198,3 +198,112 @@
   .grid { grid-template-columns: 1.6fr repeat(4, minmax(0, 1fr)); gap: 3rem; }
   .brand { grid-column: span 1; }
 }
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * SS-DEV-04X-P02 §6 — footer appearance.
+ *
+ * Closed vocabularies arrive as `data-*` attributes on the footer root and are
+ * matched here against this file's own classes; validated colours arrive as
+ * custom properties. With no appearance configured not one rule below matches,
+ * so the footer renders byte for byte as it did. A surface role re-points the
+ * same token contract :root declares, so the footer's own descendants keep
+ * resolving var(--ss-ink) and nothing needs a descendant colour rule.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+.footer[data-footer-surface='sunken'] { background: var(--ss-surface-sunken); }
+.footer[data-footer-surface='surface'] { background: #ffffff; }
+.footer[data-footer-surface='accent'] { background: #fffbeb; }
+.footer[data-footer-surface='inverse'] {
+  background: #0c0a09;
+  --ss-ink: #f5f5f4;
+  --ss-ink-strong: #ffffff;
+  --ss-ink-soft: #d6d3d1;
+  --ss-ink-muted: #a8a29e;
+  --ss-line: #44403c;
+  --ss-line-strong: #57534e;
+  --ss-accent: #fbbf24;
+  color: #d6d3d1;
+}
+:global(.dark) .footer[data-footer-surface='surface'] { background: #121417; }
+:global(.dark) .footer[data-footer-surface='accent'] { background: #2b1d06; }
+
+.footer[data-footer-custom='set'] { background: var(--ss-footer-surface-custom); }
+.footer[data-footer-ink='custom'] {
+  color: var(--ss-footer-ink-custom);
+  --ss-ink: var(--ss-footer-ink-custom);
+  --ss-ink-strong: var(--ss-footer-ink-custom);
+  --ss-ink-soft: color-mix(in srgb, var(--ss-footer-ink-custom) 84%, transparent);
+  --ss-ink-muted: color-mix(in srgb, var(--ss-footer-ink-custom) 66%, transparent);
+}
+.footer[data-footer-accent='custom'] { --ss-accent: var(--ss-footer-accent-custom); --ss-accent-strong: var(--ss-footer-accent-custom); }
+.footer[data-footer-border='custom'] { --ss-line: var(--ss-footer-border-custom); --ss-line-strong: var(--ss-footer-border-custom); }
+
+/* ── The top rule ─────────────────────────────────────────────────────── */
+.footer[data-footer-divider='none'] { border-top-width: 0; }
+.footer[data-footer-divider='hairline'] { border-top-width: 1px; }
+.footer[data-footer-divider='standard'] { border-top-width: 2px; }
+
+/* ── Padding and column rhythm ────────────────────────────────────────── */
+.footer[data-footer-padding='none'] .inner { padding-block: 1rem; }
+.footer[data-footer-padding='compact'] .inner { padding-block: 2rem 1.25rem; }
+.footer[data-footer-padding='normal'] .inner { padding-block: 3rem 2rem; }
+.footer[data-footer-padding='spacious'] .inner { padding-block: 5rem 3rem; }
+.footer[data-footer-gap='tight'] .grid { gap: 1.5rem; }
+.footer[data-footer-gap='normal'] .grid { gap: 2.5rem; }
+.footer[data-footer-gap='loose'] .grid { gap: 4rem; }
+
+/* The identity keeps its column and a half; only how many columns share the
+   rest changes, so two, three and four all stay on one level line. */
+@media (min-width: 1024px) {
+  .footer[data-footer-columns='2'] .grid { grid-template-columns: 1.6fr repeat(2, minmax(0, 1fr)); }
+  .footer[data-footer-columns='3'] .grid { grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr)); }
+  .footer[data-footer-columns='4'] .grid { grid-template-columns: 1.6fr repeat(4, minmax(0, 1fr)); }
+}
+
+/* ── Typography ───────────────────────────────────────────────────────── */
+.footer[data-footer-heading-size='xs'] .columnTitle { font-size: 0.625rem; }
+.footer[data-footer-heading-size='sm'] .columnTitle { font-size: 0.6875rem; }
+.footer[data-footer-heading-size='md'] .columnTitle { font-size: 0.8125rem; }
+.footer[data-footer-heading-size='lg'] .columnTitle { font-size: 0.9375rem; }
+.footer[data-footer-heading-size='xl'] .columnTitle { font-size: 1.0625rem; }
+.footer[data-footer-heading-weight='normal'] .columnTitle { font-weight: 400; }
+.footer[data-footer-heading-weight='medium'] .columnTitle { font-weight: 500; }
+.footer[data-footer-heading-weight='semibold'] .columnTitle { font-weight: 600; }
+.footer[data-footer-heading-weight='bold'] .columnTitle { font-weight: 700; }
+.footer[data-footer-link-size='xs'] .links { font-size: 0.75rem; }
+.footer[data-footer-link-size='sm'] .links { font-size: 0.8125rem; }
+.footer[data-footer-link-size='md'] .links { font-size: 0.875rem; }
+.footer[data-footer-link-size='lg'] .links { font-size: 1rem; }
+.footer[data-footer-link-size='xl'] .links { font-size: 1.125rem; }
+.footer[data-footer-link-spacing='tight'] .links { gap: 0.25rem; }
+.footer[data-footer-link-spacing='normal'] .links { gap: 0.5rem; }
+.footer[data-footer-link-spacing='loose'] .links { gap: 0.875rem; }
+.footer[data-footer-brand-size='sm'] .wordmark { font-size: 1.125rem; }
+.footer[data-footer-brand-size='md'] .wordmark { font-size: 1.5rem; }
+.footer[data-footer-brand-size='lg'] .wordmark { font-size: 1.875rem; }
+.footer[data-footer-tagline-size='xs'] .tagline { font-size: 0.75rem; }
+.footer[data-footer-tagline-size='sm'] .tagline { font-size: 0.8125rem; }
+.footer[data-footer-tagline-size='md'] .tagline { font-size: 0.9375rem; }
+.footer[data-footer-tagline-size='lg'] .tagline { font-size: 1.0625rem; }
+.footer[data-footer-tagline-size='xl'] .tagline { font-size: 1.1875rem; }
+
+/* ── Social icons ─────────────────────────────────────────────────────── */
+.footer[data-social-size='sm'] .socialLink { width: 1.75rem; height: 1.75rem; }
+.footer[data-social-size='md'] .socialLink { width: 2.25rem; height: 2.25rem; }
+.footer[data-social-size='lg'] .socialLink { width: 2.75rem; height: 2.75rem; }
+.footer[data-social-style='plain'] .socialLink { border-color: transparent; background: transparent; }
+.footer[data-social-style='outlined'] .socialLink { border-color: var(--ss-line-strong); background: transparent; }
+.footer[data-social-style='filled'] .socialLink { border-color: transparent; background: var(--ss-surface-raised); }
+
+/* ── Phone overrides, below the small breakpoint only ─────────────────── */
+@media (max-width: 639px) {
+  .footer[data-mobile-columns='1'] .grid { grid-template-columns: 1fr; }
+  .footer[data-mobile-columns='2'] .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .footer[data-mobile-gap='tight'] .grid { gap: 1.25rem; }
+  .footer[data-mobile-gap='normal'] .grid { gap: 2rem; }
+  .footer[data-mobile-gap='loose'] .grid { gap: 3rem; }
+  .footer[data-mobile-align='center'] .grid { text-align: center; }
+  .footer[data-mobile-align='center'] .brand,
+  .footer[data-mobile-align='center'] .column { align-items: center; }
+  .footer[data-mobile-align='left'] .grid { text-align: left; }
+}

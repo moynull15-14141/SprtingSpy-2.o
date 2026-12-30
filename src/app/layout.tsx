@@ -82,8 +82,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {/* PHASE R: first-party, aggregate real-user monitoring (no cookies, no identifiers). */}
             <WebVitalsReporter enabled={rumEnabled && !site.preview} />
             <AdsensePageTag />
-            <Header sports={sports} navigation={navigationItems} siteName={identity.name} />
-            <AnnouncementBar items={site.announcements} />
+            {/* SS-DEV-04X-P02 §5: the masthead's appearance travels with the
+                navigation document it belongs to; the announcement bar sits
+                outside the header, so it is given its own two colours. */}
+            <Header sports={sports} navigation={navigationItems} siteName={identity.name} appearance={site.docs.navigation.appearance} />
+            <AnnouncementBar items={site.announcements} appearance={site.docs.navigation.appearance} />
             <main className="site-main flex-1 max-w-[98rem] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">{children}</main>
             <GlobalBlocks blocks={blocksFor(site, 'footer_top')} className="site-footer-blocks mx-auto w-full max-w-[98rem] px-4 sm:px-6 lg:px-8" />
             <Footer sports={sports} config={footerConfig} siteName={identity.name} />

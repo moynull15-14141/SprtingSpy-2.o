@@ -20,6 +20,7 @@ import { SiteLink } from '../site/SiteLink';
 import { Facebook, Instagram, Linkedin, Music2, Send, Twitter, Youtube, type LucideIcon } from 'lucide-react';
 import styles from './Footer.module.css';
 import type { FooterConfig, SocialPlatform } from '../../lib/siteExperience/types';
+import { footerAttributes, footerVariables } from '../../lib/siteExperience/headerAppearance';
 
 interface FooterProps {
   sports: { id: string; slug: string; name: string }[];
@@ -38,7 +39,9 @@ export const Footer: React.FC<FooterProps> = ({ sports, config, siteName = BRAND
   const social = config.social.filter((s) => s.enabled);
 
   return (
-    <footer className={styles.footer}>
+    /* SS-DEV-04X-P02 §6: appearance only. Every string, link, social profile,
+       privacy control and legal destination above is untouched by it. */
+    <footer className={styles.footer} {...footerAttributes(config.appearance)} style={footerVariables(config.appearance) as React.CSSProperties}>
       <div className={styles.inner}>
         <div className={styles.grid}>
           {/* Identity, mission and social profiles */}

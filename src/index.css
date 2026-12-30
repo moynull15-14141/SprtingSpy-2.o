@@ -251,6 +251,35 @@
    64px header instead of underneath it (WCAG 2.4.11 focus not obscured). */
 html { scroll-padding-top: 5rem; }
 html:not(:has([data-admin-shell])) { scroll-padding-top: calc(var(--ss-masthead-h) + 1.25rem); }
+
+/* ── SS-DEV-04X-P02 §5 ─────────────────────────────────────────────────────
+ * The masthead height is configurable, and `--ss-masthead-h` is what the page
+ * reserves for it (scroll padding, the sticky offsets). The header re-declares
+ * the variable on itself for its own descendants; these rules keep the PAGE in
+ * step with it. Written with :has() rather than JavaScript, and absent-safe:
+ * with no appearance configured nothing below matches and the default stands.
+ *
+ * The announcement bar sits outside the header, so the two colours the header
+ * document can set for it are applied here, where the bar is. */
+@media (max-width: 767px) {
+  html:has(.site-header[data-header-height='compact']) { --ss-masthead-h: 3.5rem; }
+  html:has(.site-header[data-header-height='normal']) { --ss-masthead-h: 4rem; }
+  html:has(.site-header[data-header-height='tall']) { --ss-masthead-h: 4.75rem; }
+  html:has(.site-header[data-mobile-height='compact']) { --ss-masthead-h: 3rem; }
+  html:has(.site-header[data-mobile-height='normal']) { --ss-masthead-h: 4rem; }
+  html:has(.site-header[data-mobile-height='tall']) { --ss-masthead-h: 4.75rem; }
+}
+@media (min-width: 768px) {
+  html:has(.site-header[data-header-height='compact']) { --ss-masthead-h: 6.75rem; }
+  html:has(.site-header[data-header-height='normal']) { --ss-masthead-h: 7.75rem; }
+  html:has(.site-header[data-header-height='tall']) { --ss-masthead-h: 8.75rem; }
+}
+.site-announcements[data-announce='custom'] {
+  background-color: var(--ss-announce-surface, transparent);
+  color: var(--ss-announce-ink, inherit);
+  --ss-ink: var(--ss-announce-ink, var(--ss-ink));
+  --ss-ink-soft: var(--ss-announce-ink, var(--ss-ink-soft));
+}
 /* A full-width homepage banner is 100vw wide; on Windows that includes the
    vertical scrollbar, so clip the few extra pixels instead of scrolling sideways. */
 html:has([data-banner-width='full']:not([data-preview])) { overflow-x: clip; }

@@ -733,7 +733,70 @@ export interface NavItem {
   mobile: boolean;
   newTab: boolean; // external links only
 }
-export interface NavigationConfig { items: NavItem[] }
+/*
+ * ── SS-DEV-04X-P02 §5: header and navigation appearance ──────────────────
+ *
+ * The Signature Editorial masthead stays the default: every field below is
+ * optional, and a navigation document saved before them renders the header
+ * byte for byte as it does today. These are appearance controls over the
+ * existing masthead, not a header builder — the zones, the links, search, the
+ * account controls, the theme switch and the mobile menu are structure, and
+ * no control here can add, move or remove one.
+ */
+export const HEADER_SURFACES = ['surface', 'subtle', 'inverse', 'accent'] as const;
+export type HeaderSurface = (typeof HEADER_SURFACES)[number];
+export const HEADER_HEIGHTS = ['compact', 'normal', 'tall'] as const;
+export const HEADER_PADDINGS = ['compact', 'normal', 'spacious'] as const;
+export const BRAND_SIZES = ['sm', 'md', 'lg'] as const;
+export const NAV_SIZES = ['xs', 'sm', 'md'] as const;
+export const NAV_SPACINGS = ['tight', 'normal', 'loose'] as const;
+export const NAV_CASES = ['upper', 'normal'] as const;
+export const NAV_ACTIVE_STYLES = ['color', 'bold', 'underline'] as const;
+export const NAV_HOVER_STYLES = ['color', 'underline'] as const;
+export const HEADER_DIVIDERS = ['none', 'hairline', 'standard'] as const;
+export const DROPDOWN_SURFACES = ['raised', 'sunken', 'inverse'] as const;
+
+/** Appearance that both breakpoints can carry independently (§2's contract). */
+export interface HeaderResponsive {
+  height?: (typeof HEADER_HEIGHTS)[number];
+  padding?: (typeof HEADER_PADDINGS)[number];
+  brandSize?: (typeof BRAND_SIZES)[number];
+  navSize?: (typeof NAV_SIZES)[number];
+  navSpacing?: (typeof NAV_SPACINGS)[number];
+}
+export const HEADER_RESPONSIVE_FIELDS = ['height', 'padding', 'brandSize', 'navSize', 'navSpacing'] as const;
+
+export interface HeaderAppearance extends HeaderResponsive {
+  /** A named surface role, or nothing for the masthead's own background. */
+  surface?: HeaderSurface;
+  /** Validated #rrggbb overrides. A colour always wins over the role. */
+  surfaceColor?: string;
+  textColor?: string;
+  accentColor?: string;
+  borderColor?: string;
+  navWeight?: (typeof TEXT_WEIGHTS)[number];
+  navCase?: (typeof NAV_CASES)[number];
+  activeStyle?: (typeof NAV_ACTIVE_STYLES)[number];
+  hoverStyle?: (typeof NAV_HOVER_STYLES)[number];
+  divider?: (typeof HEADER_DIVIDERS)[number];
+  /** The Sports panel, the account menu and the search popover. */
+  dropdownSurface?: (typeof DROPDOWN_SURFACES)[number];
+  dropdownSurfaceColor?: string;
+  dropdownTextColor?: string;
+  /** The announcement bar that sits directly under the masthead. */
+  announcementSurfaceColor?: string;
+  announcementTextColor?: string;
+  /** Overrides for phones; the base fields are the desktop masthead. */
+  mobile?: HeaderResponsive;
+}
+export const HEADER_APPEARANCE_FIELDS = [
+  ...HEADER_RESPONSIVE_FIELDS, 'surface', 'surfaceColor', 'textColor', 'accentColor', 'borderColor',
+  'navWeight', 'navCase', 'activeStyle', 'hoverStyle', 'divider',
+  'dropdownSurface', 'dropdownSurfaceColor', 'dropdownTextColor',
+  'announcementSurfaceColor', 'announcementTextColor', 'mobile',
+] as const;
+
+export interface NavigationConfig { items: NavItem[]; appearance?: HeaderAppearance }
 
 // ── Footer ──
 export interface FooterLink { id: string; label: string; href: string; enabled: boolean; kind: 'link' | 'privacyChoices'; system: boolean }
@@ -741,6 +804,53 @@ export interface FooterColumn { id: string; title: string; enabled: boolean; kin
 export const SOCIAL_PLATFORMS = ['x', 'facebook', 'instagram', 'youtube', 'linkedin', 'bluesky', 'tiktok'] as const;
 export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];
 export interface SocialLink { platform: SocialPlatform; url: string; enabled: boolean }
+/*
+ * ── SS-DEV-04X-P02 §6: footer appearance ─────────────────────────────────
+ *
+ * Appearance only. Every string, link, social profile, privacy control and
+ * legal destination still comes from the fields above, in the order the
+ * document sets, and every field below is optional: a footer document saved
+ * before them renders byte for byte as it does today.
+ */
+export const FOOTER_SURFACES = ['sunken', 'surface', 'inverse', 'accent'] as const;
+export const FOOTER_COLUMN_COUNTS = [2, 3, 4] as const;
+export const FOOTER_GAPS = ['tight', 'normal', 'loose'] as const;
+export const SOCIAL_SIZES = ['sm', 'md', 'lg'] as const;
+export const SOCIAL_STYLES = ['plain', 'outlined', 'filled'] as const;
+
+export interface FooterResponsive {
+  columns?: 1 | 2;
+  gap?: (typeof FOOTER_GAPS)[number];
+  align?: (typeof CONTAINER_ALIGNMENTS)[number];
+}
+export const FOOTER_RESPONSIVE_FIELDS = ['columns', 'gap', 'align'] as const;
+
+export interface FooterAppearance {
+  surface?: (typeof FOOTER_SURFACES)[number];
+  surfaceColor?: string;
+  textColor?: string;
+  accentColor?: string;
+  borderColor?: string;
+  /** How many columns the configured columns share above 1024px. */
+  columns?: (typeof FOOTER_COLUMN_COUNTS)[number];
+  gap?: (typeof FOOTER_GAPS)[number];
+  padding?: (typeof CONTAINER_PADDINGS)[number];
+  divider?: (typeof HEADER_DIVIDERS)[number];
+  headingSize?: (typeof TEXT_SIZES)[number];
+  headingWeight?: (typeof TEXT_WEIGHTS)[number];
+  linkSize?: (typeof TEXT_SIZES)[number];
+  linkSpacing?: (typeof FOOTER_GAPS)[number];
+  brandSize?: (typeof BRAND_SIZES)[number];
+  taglineSize?: (typeof TEXT_SIZES)[number];
+  socialSize?: (typeof SOCIAL_SIZES)[number];
+  socialStyle?: (typeof SOCIAL_STYLES)[number];
+  mobile?: FooterResponsive;
+}
+export const FOOTER_APPEARANCE_FIELDS = [
+  'surface', 'surfaceColor', 'textColor', 'accentColor', 'borderColor', 'columns', 'gap', 'padding', 'divider',
+  'headingSize', 'headingWeight', 'linkSize', 'linkSpacing', 'brandSize', 'taglineSize', 'socialSize', 'socialStyle', 'mobile',
+] as const;
+
 export interface FooterConfig {
   tagline: string;
   notes: string[];
@@ -748,6 +858,7 @@ export interface FooterConfig {
   statusText: string;
   columns: FooterColumn[];
   social: SocialLink[];
+  appearance?: FooterAppearance;
 }
 
 // ── Announcements ──

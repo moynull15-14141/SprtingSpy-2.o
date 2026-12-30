@@ -24,6 +24,8 @@ import { SectionPresetPicker } from './SectionPresetPicker';
 import { HomepageVisualPreview } from './HomepageVisualPreview';
 import { SectionAppearanceToolbar, useAppearanceClipboard } from './SectionAppearanceToolbar';
 import { GlobalBlockPreview } from './GlobalBlockPreview';
+import { HeaderAppearanceEditor } from './HeaderAppearanceEditor';
+import { FooterAppearanceEditor } from './FooterAppearanceEditor';
 import { useCustomPresets } from './useCustomPresets';
 import { duplicateSection } from '../../../lib/siteExperience/appearance';
 import { useHomepagePreview } from './SectionPreview';
@@ -247,15 +249,17 @@ export function HomepageEditor({ value, onChange, blocks, unsaved = false, chrom
 
 // ── Navigation ──
 export function NavigationEditor({ value, onChange }: { value: NavigationConfig; onChange: (v: NavigationConfig) => void }) {
-  const setAt = (i: number, patch: Partial<NavigationConfig['items'][number]>) => onChange({ items: value.items.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const setAt = (i: number, patch: Partial<NavigationConfig['items'][number]>) => onChange({ ...value, items: value.items.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   return (
     <div className="space-y-3">
+      {/* SS-DEV-04X-P02 §5: how the masthead looks, above the links it holds. */}
+      <HeaderAppearanceEditor value={value} onChange={onChange} />
       <ol className="space-y-2">
         {value.items.map((item, i) => (
           <li key={item.id} className={card}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-semibold">{item.label || '(no label)'} {item.kind === 'sportsMenu' && <Pill tone="sky">Sports menu</Pill>}</span>
-              <RowControls index={i} count={value.items.length} label={item.label} onMove={(to) => onChange({ items: move(value.items, i, to) })} onRemove={() => onChange({ items: value.items.filter((_, j) => j !== i) })} />
+              <RowControls index={i} count={value.items.length} label={item.label} onMove={(to) => onChange({ ...value, items: move(value.items, i, to) })} onRemove={() => onChange({ ...value, items: value.items.filter((_, j) => j !== i) })} />
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <Text label="Label" value={item.label} max={40} onChange={(label) => setAt(i, { label })} />
@@ -272,8 +276,8 @@ export function NavigationEditor({ value, onChange }: { value: NavigationConfig;
         ))}
       </ol>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={addBtn} onClick={() => onChange({ items: [...value.items, { id: newId('link'), kind: 'link', label: 'New link', mobileLabel: '', href: '/', icon: 'none', desktop: true, mobile: true, newTab: false }] })}><Plus size={14} /> Add link</button>
-        {!value.items.some((i) => i.kind === 'sportsMenu') && <button type="button" className={addBtn} onClick={() => onChange({ items: [{ id: 'sports', kind: 'sportsMenu', label: 'Sports', mobileLabel: 'All Sports Directory', href: '/sports/', icon: 'none', desktop: true, mobile: true, newTab: false }, ...value.items] })}><Plus size={14} /> Add sports menu</button>}
+        <button type="button" className={addBtn} onClick={() => onChange({ ...value, items: [...value.items, { id: newId('link'), kind: 'link', label: 'New link', mobileLabel: '', href: '/', icon: 'none', desktop: true, mobile: true, newTab: false }] })}><Plus size={14} /> Add link</button>
+        {!value.items.some((i) => i.kind === 'sportsMenu') && <button type="button" className={addBtn} onClick={() => onChange({ ...value, items: [{ id: 'sports', kind: 'sportsMenu', label: 'Sports', mobileLabel: 'All Sports Directory', href: '/sports/', icon: 'none', desktop: true, mobile: true, newTab: false }, ...value.items] })}><Plus size={14} /> Add sports menu</button>}
       </div>
     </div>
   );
@@ -300,6 +304,8 @@ export function FooterEditor({ value, onChange }: { value: FooterConfig; onChang
   const missing = SOCIAL_PLATFORMS.filter((p) => !value.social.some((s) => s.platform === p));
   return (
     <div className="space-y-4">
+      {/* SS-DEV-04X-P02 §6: how the footer looks, above the content it holds. */}
+      <FooterAppearanceEditor value={value} onChange={onChange} />
       <div className={`${card} grid gap-3`}>
         <h3 className="text-sm font-bold">Identity</h3>
         <Text label="Tagline" value={value.tagline} max={400} multiline onChange={(tagline) => onChange({ ...value, tagline })} />

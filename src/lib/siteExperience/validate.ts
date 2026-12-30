@@ -21,6 +21,11 @@ import {
   type EventSelection, type SportSelection, type EditionSelection, type TimelineSelection,
   SELECTION_MODES, EVENT_SCOPES, EVENT_SORTS, SPORT_SORTS, EDITION_SORTS, EDITION_TIMINGS,
   EVENT_SELECTION_FIELDS, SPORT_SELECTION_FIELDS, EDITION_SELECTION_FIELDS, TIMELINE_SELECTION_FIELDS, SELECTION_TYPES,
+  HEADER_SURFACES, HEADER_HEIGHTS, HEADER_PADDINGS, BRAND_SIZES, NAV_SIZES, NAV_SPACINGS, NAV_CASES,
+  NAV_ACTIVE_STYLES, NAV_HOVER_STYLES, HEADER_DIVIDERS, DROPDOWN_SURFACES,
+  HEADER_RESPONSIVE_FIELDS, HEADER_APPEARANCE_FIELDS, type HeaderAppearance, type HeaderResponsive,
+  FOOTER_SURFACES, FOOTER_COLUMN_COUNTS, FOOTER_GAPS, SOCIAL_SIZES, SOCIAL_STYLES,
+  FOOTER_RESPONSIVE_FIELDS, FOOTER_APPEARANCE_FIELDS, type FooterAppearance, type FooterResponsive,
 } from './types';
 import { CONTAINER_FIELDS, cardFieldsFor, containerFieldsFor, cardVariantsFor, headerFieldsFor, mobileFieldsFor, tabletFieldsFor } from './applicability';
 import { validateSafeUrl } from '../../../server/validation';
@@ -738,8 +743,50 @@ export function validateHomepage(v: unknown): HomepageConfig {
   return { sections };
 }
 
+/**
+ * SS-DEV-04X-P02 §5 — the header appearance groups.
+ *
+ * Every field is optional and every value comes from a closed vocabulary or is
+ * a validated #rrggbb colour, so a stored document can never carry a value the
+ * renderer would not recognise, and an absent group is stored as nothing at
+ * all rather than as a set of defaults.
+ */
+function headerResponsive(v: unknown, path: string): HeaderResponsive {
+  const o = objOpt(v, path, [], [...HEADER_RESPONSIVE_FIELDS]);
+  const has = (k: string) => Object.hasOwn(o, k);
+  const out: Record<string, unknown> = {};
+  if (has('height')) out.height = oneOf(o.height, `${path}.height`, HEADER_HEIGHTS);
+  if (has('padding')) out.padding = oneOf(o.padding, `${path}.padding`, HEADER_PADDINGS);
+  if (has('brandSize')) out.brandSize = oneOf(o.brandSize, `${path}.brandSize`, BRAND_SIZES);
+  if (has('navSize')) out.navSize = oneOf(o.navSize, `${path}.navSize`, NAV_SIZES);
+  if (has('navSpacing')) out.navSpacing = oneOf(o.navSpacing, `${path}.navSpacing`, NAV_SPACINGS);
+  return out as HeaderResponsive;
+}
+
+function headerAppearanceOf(v: unknown, path: string): HeaderAppearance {
+  const o = objOpt(v, path, [], [...HEADER_APPEARANCE_FIELDS]);
+  const has = (k: string) => Object.hasOwn(o, k);
+  const out: Record<string, unknown> = { ...headerResponsive(
+    Object.fromEntries(HEADER_RESPONSIVE_FIELDS.filter((k) => has(k)).map((k) => [k, o[k]])), path) };
+  if (has('surface')) out.surface = oneOf(o.surface, `${path}.surface`, HEADER_SURFACES);
+  for (const k of ['surfaceColor', 'textColor', 'accentColor', 'borderColor', 'dropdownSurfaceColor', 'dropdownTextColor', 'announcementSurfaceColor', 'announcementTextColor'] as const) {
+    if (has(k)) out[k] = hexColor(o[k], `${path}.${k}`);
+  }
+  if (has('navWeight')) out.navWeight = oneOf(o.navWeight, `${path}.navWeight`, TEXT_WEIGHTS);
+  if (has('navCase')) out.navCase = oneOf(o.navCase, `${path}.navCase`, NAV_CASES);
+  if (has('activeStyle')) out.activeStyle = oneOf(o.activeStyle, `${path}.activeStyle`, NAV_ACTIVE_STYLES);
+  if (has('hoverStyle')) out.hoverStyle = oneOf(o.hoverStyle, `${path}.hoverStyle`, NAV_HOVER_STYLES);
+  if (has('divider')) out.divider = oneOf(o.divider, `${path}.divider`, HEADER_DIVIDERS);
+  if (has('dropdownSurface')) out.dropdownSurface = oneOf(o.dropdownSurface, `${path}.dropdownSurface`, DROPDOWN_SURFACES);
+  if (has('mobile')) {
+    const m = headerResponsive(o.mobile, `${path}.mobile`);
+    if (Object.keys(m).length) out.mobile = m;
+  }
+  return out as HeaderAppearance;
+}
+
 export function validateNavigation(v: unknown): NavigationConfig {
-  const o = obj(v, 'navigation', ['items']);
+  const o = objOpt(v, 'navigation', ['items'], ['appearance']);
   const items = uniqueIds(arr(o.items, 'navigation.items', 12).map((raw, i) => {
     const p = `navigation.items[${i}]`;
     const x = obj(raw, p, ['id', 'kind', 'label', 'mobileLabel', 'href', 'icon', 'desktop', 'mobile', 'newTab']);
@@ -748,11 +795,52 @@ export function validateNavigation(v: unknown): NavigationConfig {
     return { id: id(x.id, `${p}.id`), kind, label: text(x.label, `${p}.label`, 40, true), mobileLabel: text(x.mobileLabel, `${p}.mobileLabel`, 60), href, icon: oneOf(x.icon, `${p}.icon`, ['none', 'search'] as const), desktop: bool(x.desktop, `${p}.desktop`), mobile: bool(x.mobile, `${p}.mobile`), newTab: bool(x.newTab, `${p}.newTab`) && isExternal(href) };
   }), 'navigation.items');
   if (items.filter((i) => i.kind === 'sportsMenu').length > 1) fail('navigation.items', 'only one sports menu');
-  return { items };
+  if (!Object.hasOwn(o, 'appearance')) return { items };
+  const appearance = headerAppearanceOf(o.appearance, 'navigation.appearance');
+  // An empty group is stored as nothing, so a reset header is byte-identical
+  // to one that was never configured.
+  return Object.keys(appearance).length ? { items, appearance } : { items };
+}
+
+/** SS-DEV-04X-P02 §6 — the footer's appearance group. */
+function footerResponsive(v: unknown, path: string): FooterResponsive {
+  const o = objOpt(v, path, [], [...FOOTER_RESPONSIVE_FIELDS]);
+  const out: Record<string, unknown> = {};
+  if (Object.hasOwn(o, 'columns')) out.columns = oneOfNumber(o.columns, `${path}.columns`, [1, 2] as const);
+  if (Object.hasOwn(o, 'gap')) out.gap = oneOf(o.gap, `${path}.gap`, FOOTER_GAPS);
+  if (Object.hasOwn(o, 'align')) out.align = oneOf(o.align, `${path}.align`, CONTAINER_ALIGNMENTS);
+  return out as FooterResponsive;
+}
+
+function footerAppearanceOf(v: unknown, path: string): FooterAppearance {
+  const o = objOpt(v, path, [], [...FOOTER_APPEARANCE_FIELDS]);
+  const has = (k: string) => Object.hasOwn(o, k);
+  const out: Record<string, unknown> = {};
+  if (has('surface')) out.surface = oneOf(o.surface, `${path}.surface`, FOOTER_SURFACES);
+  for (const k of ['surfaceColor', 'textColor', 'accentColor', 'borderColor'] as const) {
+    if (has(k)) out[k] = hexColor(o[k], `${path}.${k}`);
+  }
+  if (has('columns')) out.columns = oneOfNumber(o.columns, `${path}.columns`, FOOTER_COLUMN_COUNTS);
+  if (has('gap')) out.gap = oneOf(o.gap, `${path}.gap`, FOOTER_GAPS);
+  if (has('padding')) out.padding = oneOf(o.padding, `${path}.padding`, CONTAINER_PADDINGS);
+  if (has('divider')) out.divider = oneOf(o.divider, `${path}.divider`, HEADER_DIVIDERS);
+  if (has('headingSize')) out.headingSize = oneOf(o.headingSize, `${path}.headingSize`, TEXT_SIZES);
+  if (has('headingWeight')) out.headingWeight = oneOf(o.headingWeight, `${path}.headingWeight`, TEXT_WEIGHTS);
+  if (has('linkSize')) out.linkSize = oneOf(o.linkSize, `${path}.linkSize`, TEXT_SIZES);
+  if (has('linkSpacing')) out.linkSpacing = oneOf(o.linkSpacing, `${path}.linkSpacing`, FOOTER_GAPS);
+  if (has('brandSize')) out.brandSize = oneOf(o.brandSize, `${path}.brandSize`, BRAND_SIZES);
+  if (has('taglineSize')) out.taglineSize = oneOf(o.taglineSize, `${path}.taglineSize`, TEXT_SIZES);
+  if (has('socialSize')) out.socialSize = oneOf(o.socialSize, `${path}.socialSize`, SOCIAL_SIZES);
+  if (has('socialStyle')) out.socialStyle = oneOf(o.socialStyle, `${path}.socialStyle`, SOCIAL_STYLES);
+  if (has('mobile')) {
+    const m = footerResponsive(o.mobile, `${path}.mobile`);
+    if (Object.keys(m).length) out.mobile = m;
+  }
+  return out as FooterAppearance;
 }
 
 export function validateFooter(v: unknown): FooterConfig {
-  const o = obj(v, 'footer', ['tagline', 'notes', 'copyright', 'statusText', 'columns', 'social']);
+  const o = objOpt(v, 'footer', ['tagline', 'notes', 'copyright', 'statusText', 'columns', 'social'], ['appearance']);
   const columns = uniqueIds(arr(o.columns, 'footer.columns', 6).map((raw, i) => {
     const p = `footer.columns[${i}]`;
     const c = obj(raw, p, ['id', 'title', 'enabled', 'kind', 'sportsCount', 'links']);
@@ -773,9 +861,13 @@ export function validateFooter(v: unknown): FooterConfig {
     return { platform: oneOf(s.platform, `${p}.platform`, SOCIAL_PLATFORMS), url, enabled: bool(s.enabled, `${p}.enabled`) };
   });
   if (new Set(social.map((s) => s.platform)).size !== social.length) fail('footer.social', 'each platform once');
+  const appearance = Object.hasOwn(o, 'appearance') ? footerAppearanceOf(o.appearance, 'footer.appearance') : {};
   return {
     tagline: text(o.tagline, 'footer.tagline', 400), notes: arr(o.notes, 'footer.notes', 3).map((n, i) => text(n, `footer.notes[${i}]`, 160)),
     copyright: text(o.copyright, 'footer.copyright', 300), statusText: text(o.statusText, 'footer.statusText', 60), columns, social,
+    // An empty group is stored as nothing: a reset footer is byte-identical
+    // to one that was never configured.
+    ...(Object.keys(appearance).length ? { appearance } : {}),
   };
 }
 
