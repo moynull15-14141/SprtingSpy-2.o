@@ -76,13 +76,22 @@ export function DateTimeField({ label, value, onChange }: { label: string; value
   );
 }
 
-/** Move up / move down / remove controls for an item in a list. */
-export function RowControls({ index, count, onMove, onRemove, label }: { index: number; count: number; onMove: (to: number) => void; onRemove?: () => void; label: string }) {
+/**
+ * Move up / move down / remove controls for an item in a list.
+ *
+ * SS-DEV-04X-P02 §8: `confirmRemove` asks before a removal that cannot be
+ * undone from the editor, naming what would go. Passing nothing keeps the
+ * immediate removal the smaller lists have always had.
+ */
+export function RowControls({ index, count, onMove, onRemove, label, confirmRemove }: {
+  index: number; count: number; onMove: (to: number) => void; onRemove?: () => void; label: string; confirmRemove?: string;
+}) {
+  const remove = () => { if (!confirmRemove || window.confirm(confirmRemove)) onRemove?.(); };
   return (
     <div className="flex items-center gap-1">
       <button type="button" className={iconBtn} disabled={index === 0} onClick={() => onMove(index - 1)} aria-label={`Move ${label} up`} title="Move up"><ChevronUp size={15} /></button>
       <button type="button" className={iconBtn} disabled={index === count - 1} onClick={() => onMove(index + 1)} aria-label={`Move ${label} down`} title="Move down"><ChevronDown size={15} /></button>
-      {onRemove && <button type="button" className={iconBtn} onClick={onRemove} aria-label={`Remove ${label}`} title="Remove"><Trash2 size={15} /></button>}
+      {onRemove && <button type="button" className={iconBtn} onClick={remove} aria-label={`Remove ${label}`} title="Remove"><Trash2 size={15} /></button>}
     </div>
   );
 }

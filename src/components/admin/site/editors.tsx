@@ -29,6 +29,7 @@ import { FooterAppearanceEditor } from './FooterAppearanceEditor';
 import { BlockAppearanceEditor } from './BlockAppearanceEditor';
 import { useCustomPresets } from './useCustomPresets';
 import { duplicateSection } from '../../../lib/siteExperience/appearance';
+import { STATUS_LABEL, STATUS_TONE, itemStatus } from '../../../lib/siteExperience/editorStatus';
 import { useHomepagePreview } from './SectionPreview';
 
 const card = 'rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-950';
@@ -165,6 +166,24 @@ function sectionSummary(s: HomeSection): string {
   return 'title' in s ? s.title : '';
 }
 
+/**
+ * SS-DEV-04X-P02 §8 — what a section is doing right now.
+ *
+ * A placement's own switch, and — for a global block placement — the block's
+ * window, which is what G27 found reported separately: a placement can be
+ * "Visible" while the block it shows has expired, and the badge says so.
+ */
+function sectionStatus(s: HomeSection, blocks: GlobalBlock[]): { label: string; tone: 'emerald' | 'stone' | 'amber' | 'violet'; hint?: string } {
+  if (!s.enabled) return { label: 'Hidden', tone: 'stone' };
+  if (s.type === 'block') {
+    const b = blocks.find((x) => x.id === s.blockId);
+    if (!b) return { label: 'No block', tone: 'amber', hint: 'This placement has no block chosen, so it shows nothing.' };
+    const st = itemStatus(b);
+    if (st !== 'live') return { label: `Block ${STATUS_LABEL[st].toLowerCase()}`, tone: STATUS_TONE[st], hint: `The placement is visible, but “${b.name}” is ${STATUS_LABEL[st].toLowerCase()} and shows nothing.` };
+  }
+  return { label: 'Live', tone: 'emerald' };
+}
+
 export function HomepageEditor({ value, onChange, blocks, unsaved = false, chrome, status }: {
   value: HomepageConfig; onChange: (v: HomepageConfig) => void; blocks: GlobalBlock[]; unsaved?: boolean;
   /** SS-DEV-04X-P02 §3: the header and footer drafts, previewable with the page. */
@@ -173,6 +192,12 @@ export function HomepageEditor({ value, onChange, blocks, unsaved = false, chrom
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<HomeSection['type']>('articles');
+  /** SS-DEV-04X-P02 §8: find a section in a long page without scrolling it. */
+  const [query, setQuery] = useState('');
+  const needle = query.trim().toLowerCase();
+  const matches = (s: HomeSection) =>
+    !needle || [SECTION_LABEL[s.type], s.id, 'title' in s ? s.title : '', 'eyebrow' in s ? s.eyebrow ?? '' : '', sectionSummary(s)]
+      .join(' ').toLowerCase().includes(needle);
   const setAt = (i: number, s: HomeSection) => onChange({ sections: value.sections.map((x, j) => (j === i ? s : x)) });
   /*
    * SS-DEV-04X-P02 §4 — the copy held between sections, and the saved presets,
@@ -210,18 +235,59 @@ export function HomepageEditor({ value, onChange, blocks, unsaved = false, chrom
         error={visual.error} stale={visual.contentStale} onRefresh={() => void visual.refresh(JSON.stringify(previewDoc))}
         includeHidden={includeHidden} onIncludeHidden={setIncludeHidden} status={status ?? null}
         chrome={chrome ? { ...chrome, sports: previewSports } : null} />
+      {/* ── SS-DEV-04X-P02 §8: the outline, with jump-to and search ───── */}
+      <details data-section-outline className="rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-950">
+        <summary className="cursor-pointer px-3 py-2.5 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
+          Page outline
+          <span className="ml-2 font-normal text-[11px] text-stone-500 dark:text-stone-400">
+            {value.sections.length} section{value.sections.length === 1 ? '' : 's'} · {value.sections.filter((s) => s.enabled).length} visible
+          </span>
+        </summary>
+        <div className="space-y-2 border-t border-stone-200 p-3 dark:border-stone-800">
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} data-section-search
+              placeholder="Find a section by name, heading or id…" aria-label="Find a section"
+              className={`${inputClass} mt-0 max-w-xs`} />
+            <button type="button" className={addBtn} onClick={() => setOpen(null)}>Collapse all</button>
+            {needle && <span className="text-[11px] text-stone-500 dark:text-stone-400">{value.sections.filter(matches).length} of {value.sections.length} match</span>}
+          </div>
+          <ol className="space-y-1">
+            {value.sections.filter(matches).map((s) => {
+              const i = value.sections.findIndex((x) => x.id === s.id);
+              const st = sectionStatus(s, blocks);
+              return (
+                <li key={s.id} className="flex items-center gap-2">
+                  <span className="w-5 text-right text-[11px] tabular-nums text-stone-500 dark:text-stone-400">{i + 1}</span>
+                  <button type="button" onClick={() => { setOpen(s.id); requestAnimationFrame(() => document.querySelector(`[data-section-row="${s.id}"]`)?.scrollIntoView({ block: 'center' })); }}
+                    className="min-w-0 flex-1 truncate rounded px-1 text-left text-xs font-semibold hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:hover:bg-stone-800">
+                    {SECTION_LABEL[s.type]}{'title' in s && s.title ? ` — ${s.title}` : ''}
+                  </button>
+                  <Pill tone={st.tone}>{st.label}</Pill>
+                </li>
+              );
+            })}
+            {!value.sections.filter(matches).length && <li className="text-xs text-stone-500 dark:text-stone-400">No section matches.</li>}
+          </ol>
+        </div>
+      </details>
       <ol className="space-y-2">
-        {value.sections.map((s, i) => (
-          <li key={s.id} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const from = value.sections.findIndex((x) => x.id === e.dataTransfer.getData('text/site-section')); if (from >= 0 && from !== i) onChange({ sections: move(value.sections, from, i) }); }} className={`${card} ${s.enabled ? '' : 'opacity-70'}`}>
+        {value.sections.filter(matches).map((s) => {
+          const i = value.sections.findIndex((x) => x.id === s.id);
+          return (
+          <li key={s.id} data-section-row={s.id} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const from = value.sections.findIndex((x) => x.id === e.dataTransfer.getData('text/site-section')); if (from >= 0 && from !== i) onChange({ sections: move(value.sections, from, i) }); }} className={`${card} ${s.enabled ? '' : 'opacity-70'}`}>
             <div className="flex flex-wrap items-center gap-3">
               <span draggable onDragStart={(e) => { e.dataTransfer.setData('text/site-section', s.id); e.dataTransfer.effectAllowed = 'move'; }} title="Drag to reorder; move buttons also support keyboard ordering" className="w-6 cursor-grab text-center text-xs font-bold text-stone-500 dark:text-stone-400">☰ {i + 1}</span>
               <button type="button" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)} className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded">
                 <span className="block text-sm font-semibold">{SECTION_LABEL[s.type]}{'title' in s && s.title ? ` — ${s.title}` : ''}</span>
                 <span className="block truncate text-[11px] text-stone-500 dark:text-stone-400">{sectionSummary(s)}</span>
               </button>
+              {/* SS-DEV-04X-P02 §8: the switch, and what the section is actually doing. */}
               <Toggle label={s.enabled ? 'Visible' : 'Hidden'} checked={s.enabled} onChange={(enabled) => setAt(i, { ...s, enabled })} />
+              <span title={sectionStatus(s, blocks).hint}><Pill tone={sectionStatus(s, blocks).tone}>{sectionStatus(s, blocks).label}</Pill></span>
               <button type="button" className={iconBtn} onClick={() => duplicate(i)} aria-label={`Duplicate ${SECTION_LABEL[s.type]}`} title="Duplicate this section"><Copy size={15} /></button>
-              <RowControls index={i} count={value.sections.length} label={SECTION_LABEL[s.type]} onMove={(to) => onChange({ sections: move(value.sections, i, to) })} onRemove={() => onChange({ sections: value.sections.filter((_, j) => j !== i) })} />
+              <RowControls index={i} count={value.sections.length} label={SECTION_LABEL[s.type]}
+                confirmRemove={`Remove the ${SECTION_LABEL[s.type].toLowerCase()}${'title' in s && s.title ? ` “${s.title}”` : ''} from the homepage? Its settings and content selection go with it. Nothing is published until you publish.`}
+                onMove={(to) => onChange({ sections: move(value.sections, i, to) })} onRemove={() => onChange({ sections: value.sections.filter((_, j) => j !== i) })} />
             </div>
             {open === s.id && (
               <div className="mt-4 space-y-4 border-t border-stone-200 pt-4 dark:border-stone-800">
@@ -242,8 +308,14 @@ export function HomepageEditor({ value, onChange, blocks, unsaved = false, chrom
               </div>
             )}
           </li>
-        ))}
+          );
+        })}
       </ol>
+      {needle && value.sections.filter(matches).length < value.sections.length && (
+        <p className="text-[11px] text-stone-500 dark:text-stone-400">
+          {value.sections.length - value.sections.filter(matches).length} section(s) hidden by the search. Clear it to see the whole page and to reorder.
+        </p>
+      )}
       <div className="flex flex-wrap items-end gap-2">
         <Select<HomeSection['type']> label="Add a section" value={adding} onChange={setAdding} options={(Object.keys(SECTION_LABEL) as HomeSection['type'][]).map((t) => [t, SECTION_LABEL[t]])} />
         <button type="button" className={addBtn} onClick={() => { const s = newSection(adding); onChange({ sections: [...value.sections, s] }); setOpen(s.id); }}><Plus size={14} /> Add</button>
@@ -264,7 +336,9 @@ export function NavigationEditor({ value, onChange }: { value: NavigationConfig;
           <li key={item.id} className={card}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-semibold">{item.label || '(no label)'} {item.kind === 'sportsMenu' && <Pill tone="sky">Sports menu</Pill>}</span>
-              <RowControls index={i} count={value.items.length} label={item.label} onMove={(to) => onChange({ ...value, items: move(value.items, i, to) })} onRemove={() => onChange({ ...value, items: value.items.filter((_, j) => j !== i) })} />
+              <RowControls index={i} count={value.items.length} label={item.label}
+                confirmRemove={`Remove “${item.label || 'this link'}” from the site navigation? Visitors see no change until an Admin publishes the header.`}
+                onMove={(to) => onChange({ ...value, items: move(value.items, i, to) })} onRemove={() => onChange({ ...value, items: value.items.filter((_, j) => j !== i) })} />
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <Text label="Label" value={item.label} max={40} onChange={(label) => setAt(i, { label })} />
@@ -274,7 +348,13 @@ export function NavigationEditor({ value, onChange }: { value: NavigationConfig;
             <div className="mt-3 flex flex-wrap gap-4">
               <Toggle label="Desktop" checked={item.desktop} onChange={(desktop) => setAt(i, { desktop })} />
               <Toggle label="Mobile" checked={item.mobile} onChange={(mobile) => setAt(i, { mobile })} />
-              {item.kind === 'link' && <Toggle label="Search icon" checked={item.icon === 'search'} onChange={(on) => setAt(i, { icon: on ? 'search' : 'none' })} />}
+              {/* SS-DEV-04X-P02 §8 (G26): the magnifier opens the search box, so
+                  it is offered on a link that points at search and nowhere else.
+                  A document that already carries it elsewhere keeps the control,
+                  so the value can still be turned off. */}
+              {item.kind === 'link' && (item.href.startsWith('/search') || item.icon === 'search') && (
+                <Toggle label="Search icon" checked={item.icon === 'search'} onChange={(on) => setAt(i, { icon: on ? 'search' : 'none' })} />
+              )}
               {item.kind === 'link' && /^https:\/\//.test(item.href) && <Toggle label="Open in new tab" checked={item.newTab} onChange={(newTab) => setAt(i, { newTab })} />}
             </div>
           </li>
@@ -392,7 +472,9 @@ export function AnnouncementsEditor({ value, onChange }: { value: AnnouncementsC
         <div key={a.id} className={card}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-semibold">{a.variant === 'breaking' ? <Pill tone="amber">Breaking</Pill> : <Pill>Info</Pill>} {a.text || '(no text)'}</span>
-            <div className="flex items-center gap-3"><Toggle label={a.enabled ? 'On' : 'Off'} checked={a.enabled} onChange={(enabled) => setAt(i, { enabled })} /><RowControls index={i} count={value.items.length} label="announcement" onMove={(to) => onChange({ items: move(value.items, i, to) })} onRemove={() => onChange({ items: value.items.filter((_, j) => j !== i) })} /></div>
+            <div className="flex items-center gap-3"><Toggle label={a.enabled ? 'On' : 'Off'} checked={a.enabled} onChange={(enabled) => setAt(i, { enabled })} /><RowControls index={i} count={value.items.length} label="announcement"
+              confirmRemove="Delete this announcement? It is removed from the draft; visitors see no change until you publish."
+              onMove={(to) => onChange({ items: move(value.items, i, to) })} onRemove={() => onChange({ items: value.items.filter((_, j) => j !== i) })} /></div>
           </div>
           <div className="grid gap-3 sm:grid-cols-[1fr_10rem_6rem]">
             <Text label="Text" value={a.text} max={200} onChange={(text) => setAt(i, { text })} />
@@ -431,8 +513,12 @@ export function BlocksEditor({ value, onChange }: { value: BlocksConfig; onChang
       {value.items.map((b, i) => (
         <div key={b.id} className={card}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold">{b.name || '(unnamed)'} <Pill>{b.type}</Pill></span>
-            <div className="flex items-center gap-3"><Toggle label={b.enabled ? 'On' : 'Off'} checked={b.enabled} onChange={(enabled) => setAt(i, { enabled })} /><RowControls index={i} count={value.items.length} label={b.name} onMove={(to) => onChange({ items: move(value.items, i, to) })} onRemove={() => onChange({ items: value.items.filter((_, j) => j !== i) })} /></div>
+            {/* SS-DEV-04X-P02 §8 (G27): the switch and the window, reported as
+                one state — an enabled block whose window has passed is Expired. */}
+            <span className="text-sm font-semibold">{b.name || '(unnamed)'} <Pill>{b.type}</Pill> <Pill tone={STATUS_TONE[itemStatus(b)]}>{STATUS_LABEL[itemStatus(b)]}</Pill></span>
+            <div className="flex items-center gap-3"><Toggle label={b.enabled ? 'On' : 'Off'} checked={b.enabled} onChange={(enabled) => setAt(i, { enabled })} /><RowControls index={i} count={value.items.length} label={b.name}
+              confirmRemove={`Delete the global block “${b.name || 'unnamed'}”? Any placement that shows it will show nothing until another block is chosen.`}
+              onMove={(to) => onChange({ items: move(value.items, i, to) })} onRemove={() => onChange({ items: value.items.filter((_, j) => j !== i) })} /></div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Text label="Internal name" value={b.name} max={80} onChange={(name) => setAt(i, { name })} />

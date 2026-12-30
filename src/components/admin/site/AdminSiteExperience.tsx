@@ -10,6 +10,7 @@ import { sameDocument } from '../../../lib/siteExperience/compare';
 import type { AreaState } from '../../../../server/siteExperience';
 import { AnnouncementsEditor, BlocksEditor, FooterEditor, HomepageEditor, NavigationEditor } from './editors';
 import { DateTimeField, Pill } from './fields';
+import { friendlyConfigError } from '../../../lib/siteExperience/editorStatus';
 
 const names: Record<SiteArea, string> = { homepage: 'Homepage', navigation: 'Header & Navigation', footer: 'Footer', blocks: 'Global Blocks', announcements: 'Announcements' };
 type Tab = 'overview' | SiteArea | 'publish';
@@ -119,7 +120,20 @@ export function AdminSiteExperience() {
         {active.area === 'footer' && <FooterEditor value={documents.footer} onChange={(d) => change('footer', d)} />}
         {active.area === 'announcements' && <AnnouncementsEditor value={documents.announcements} onChange={(d) => change('announcements', d)} />}
         {active.area === 'blocks' && <BlocksEditor value={documents.blocks} onChange={(d) => change('blocks', d)} />}
-        {validation && !validation.ok && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{validation.error}</p>}
+        {/* SS-DEV-04X-P02 §8 (G25): the editor reads where the problem is in the
+            words the CMS uses; the validator's own path stays one click away. */}
+        {validation && !validation.ok && (() => {
+          const { friendly, technical } = friendlyConfigError(validation.error);
+          return (
+            <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">
+              <p className="font-semibold">This {names[active.area]} draft cannot be saved yet.</p>
+              <p className="mt-1">{friendly}</p>
+              <details className="mt-1"><summary className="cursor-pointer font-semibold">Technical detail</summary>
+                <code className="mt-1 block break-all font-mono text-[11px]">{technical}</code>
+              </details>
+            </div>
+          );
+        })()}
         <div className="flex flex-wrap gap-2"><Button size="sm" isLoading={busy} disabled={!validation?.ok || !dirtyAreas.some((a) => a.area === active.area)} onClick={() => void action(active.area, 'draft')}>Save draft</Button><Button size="sm" variant="outline" disabled={busy || !dirtyAreas.some((a) => a.area === active.area)} onClick={() => change(active.area, active.draft as SiteExperienceDocs[typeof active.area])}>Undo unsaved changes</Button><Button size="sm" variant="outline" onClick={() => setTab('publish')}>Preview / Publish</Button></div>
       </>}
       {tab === 'publish' && <div className="space-y-4">

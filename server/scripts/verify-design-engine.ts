@@ -11,6 +11,7 @@
  * No database at all: pure validation, leaving no residue.
  */
 import { checkDocument, validateCustomPresets, ConfigError } from '../../src/lib/siteExperience/validate';
+import { STATUS_LABEL, STATUS_TONE, friendlyConfigError, itemStatus } from '../../src/lib/siteExperience/editorStatus';
 import {
   announcementVariables, blockAttributes, blockVariables, footerAttributes, footerVariables,
   headerAttributes, headerVariables, resolveBlockAppearance,
@@ -533,6 +534,37 @@ for (const [role, pair] of Object.entries(SURFACE_COLORS)) {
   check(JSON.stringify(adDoc.value).includes('"slot":"HOMEPAGE_TOP"')
     && !JSON.stringify(adDoc.value).includes('provider') && !JSON.stringify(adDoc.value).includes('consent'),
     'the document carries the placement only — never provider, delivery or tracking');
+}
+
+// ── 15. SS-DEV-04X-P02 §8: what the CMS tells an editor ───────────────────
+{
+  const day = 86_400_000;
+  const iso = (offset: number) => new Date(Date.now() + offset).toISOString();
+  const cases: [string, { enabled: boolean; startAt: string | null; endAt: string | null }, string][] = [
+    ['an enabled item inside its window', { enabled: true, startAt: null, endAt: null }, 'live'],
+    ['an enabled item whose window has not started', { enabled: true, startAt: iso(day), endAt: null }, 'scheduled'],
+    ['an enabled item whose window has passed', { enabled: true, startAt: iso(-2 * day), endAt: iso(-day) }, 'expired'],
+    ['a disabled item inside its window', { enabled: false, startAt: null, endAt: null }, 'disabled'],
+    ['a disabled item whose window has passed', { enabled: false, startAt: null, endAt: iso(-day) }, 'disabled'],
+  ];
+  for (const [what, item, expected] of cases) {
+    check(itemStatus(item) === expected, `${what} reads as ${expected}`, itemStatus(item));
+  }
+  check(STATUS_LABEL.expired === 'Expired' && STATUS_TONE.expired === 'amber',
+    'an expired item is labelled and toned as such rather than as "On"');
+
+  // G25: the validator's path becomes the words the CMS itself uses, and the
+  // original is kept rather than discarded.
+  const friendly = friendlyConfigError('homepage.sections[2].cards.surface: must be one of raised, sunken');
+  check(friendly.friendly === 'Homepage → Section 3 → Cards → surface: must be one of raised, sunken',
+    'a validation path is reported in the words the CMS uses', friendly.friendly);
+  check(friendly.technical === 'homepage.sections[2].cards.surface: must be one of raised, sunken',
+    'the technical path is preserved exactly, for the editor who wants it');
+  check(friendlyConfigError('navigation.appearance.mobile.height: must be one of compact').friendly
+    === 'Header & Navigation → Appearance → Phone → height: must be one of compact',
+    'the header appearance path is reported in the same words');
+  check(friendlyConfigError('something went wrong').friendly === 'something went wrong',
+    'a message with no path is passed through unchanged');
 }
 
 console.log(`\n${failed === 0 ? 'ALL PASS' : 'FAILURES'}  PASS=${passed} FAIL=${failed}`);
