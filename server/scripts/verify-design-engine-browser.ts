@@ -82,7 +82,7 @@ const sections = (d: Designs = {}): HomeSection[] => ([
   { id: 'hero', type: 'featured', enabled: true, label: 'Signature', layout: 'grid', count: 2, source: { mode: 'auto', auto: { kind: 'latest' }, articleIds: [] }, ...d.hero },
   { id: 'news', type: 'articles', enabled: true, eyebrow: 'Latest', title: 'Latest stories', layout: 'grid', count: 3, moreLink: { label: 'All articles', href: '/latest/' }, source: { mode: 'auto', auto: { kind: 'latest' }, articleIds: [] }, ...d.news },
   { id: 'events', type: 'featuredEvents', enabled: true, eyebrow: 'Events', title: 'Iconic global events', count: 4, ...d.events },
-  { id: 'classic', type: 'featuredEvents', enabled: true, eyebrow: 'Classic', title: 'Classic event cards', count: 4, cards: { variant: 'classic', showVenue: true, ...(d.classic?.cards as object) }, ...(({ cards: _c, ...rest }) => rest)(d.classic ?? {}) },
+  { id: 'classic', type: 'featuredEvents', enabled: true, eyebrow: 'Classic', title: 'Classic event cards', count: 4, selection: { mode: 'manual', eventIds: [eventLong, eventPlain] }, cards: { variant: 'classic', showVenue: true, ...(d.classic?.cards as object) }, ...(({ cards: _c, ...rest }) => rest)(d.classic ?? {}) },
   { id: 'sports', type: 'sportsGrid', enabled: true, eyebrow: 'Explore', title: 'Explore by sport', ...d.sports },
   { id: 'editions', type: 'upcomingEditions', enabled: true, eyebrow: 'Calendar', title: 'Upcoming editions', count: 3, ...d.editions },
   { id: 'timeline', type: 'editionTimeline', enabled: true, eyebrow: 'Championship', title: 'Championship calendar', count: 6, ...d.timeline },
