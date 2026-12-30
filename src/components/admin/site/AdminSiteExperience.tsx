@@ -108,7 +108,13 @@ export function AdminSiteExperience() {
       </>}
       {active && <>
         <h3 className="font-serif text-xl font-bold">{names[active.area]}</h3>
-        {active.area === 'homepage' && <HomepageEditor value={documents.homepage} onChange={(d) => change('homepage', d)} blocks={documents.blocks.items} unsaved={dirtyAreas.some((a) => a.area === 'homepage')} />}
+        {active.area === 'homepage' && <HomepageEditor value={documents.homepage} onChange={(d) => change('homepage', d)} blocks={documents.blocks.items}
+          unsaved={dirtyAreas.some((a) => a.area === 'homepage')}
+          /* SS-DEV-04X-P02 §3: the header and footer DRAFTS, so the page can be
+             previewed with the chrome as it will publish, and the homepage's own
+             draft/published/scheduled state, stated rather than inferred. */
+          chrome={{ navigation: documents.navigation.items, footer: documents.footer }}
+          status={{ hasDraftChanges: active.hasDraftChanges, version: active.version, usingDefaults: active.usingDefaults, scheduledFor: active.scheduledFor }} />}
         {active.area === 'navigation' && <NavigationEditor value={documents.navigation} onChange={(d) => change('navigation', d)} />}
         {active.area === 'footer' && <FooterEditor value={documents.footer} onChange={(d) => change('footer', d)} />}
         {active.area === 'announcements' && <AnnouncementsEditor value={documents.announcements} onChange={(d) => change('announcements', d)} />}

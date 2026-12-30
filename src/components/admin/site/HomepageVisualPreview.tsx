@@ -32,14 +32,25 @@
  *     it can navigate anything either.
  *   - Honest about what it cannot show: ad placements and anything whose image
  *     has not been resolved yet are labelled, not faked.
+ *
+ * SS-DEV-04X-P02 §3 adds, without a second engine: the eight viewport presets
+ * plus a validated custom width, a hidden-section mode that resolves the page
+ * as if every section were visible and labels the ones that are not, the real
+ * Header and Footer rendered from their own draft documents, ad placements
+ * shown inside the frame they are configured with (never the live ad), and
+ * draft / published / unsaved state stated on the panel itself.
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Monitor, RefreshCw, Smartphone, Tablet } from 'lucide-react';
 import { Button } from '../../ui/Button';
+import { Pill } from './fields';
 import { HomepageSection } from '../../site/HomepageSection';
-import type { HomepageConfig } from '../../../lib/siteExperience/types';
+import type { FooterConfig, HomepageConfig, NavItem } from '../../../lib/siteExperience/types';
+import { SectionShell, hasContainer, hasMobile } from '../../site/SectionShell';
+import { Header } from '../../layout/Header';
+import { Footer } from '../../layout/Footer';
 import type { HomepagePreview, PreviewContent } from '../../../../server/siteExperiencePreview';
 import type { ResolvedSection } from '../../../../server/services/public/siteLayout';
 import type { MediaAsset } from '../../../lib/media';
@@ -47,16 +58,37 @@ import { contentIdentity, mediaIdsOf } from '../../../lib/siteExperience/preview
 
 export { contentIdentity };
 
-/** The preview widths, in CSS pixels, each a real viewport inside the frame. */
+/**
+ * The preview widths, in CSS pixels, each a real viewport inside the frame.
+ * These three are the device classes the buttons select; `PREVIEW_PRESETS`
+ * holds every width the Width list offers (SS-DEV-04X-P02 §3).
+ */
 export const PREVIEW_WIDTHS = { desktop: 1280, tablet: 834, mobile: 390 } as const;
 export type PreviewWidth = keyof typeof PREVIEW_WIDTHS;
 const WIDTH_ICON = { desktop: Monitor, tablet: Tablet, mobile: Smartphone };
+
+/** The approved viewport presets, smallest first, each with what it stands for. */
+export const PREVIEW_PRESETS: { px: number; label: string }[] = [
+  { px: 320, label: '320 — smallest supported phone' },
+  { px: 360, label: '360 — common Android phone' },
+  { px: 390, label: '390 — iPhone (standard)' },
+  { px: 430, label: '430 — large phone' },
+  { px: 768, label: '768 — small tablet' },
+  { px: 834, label: '834 — tablet' },
+  { px: 1024, label: '1024 — small laptop' },
+  { px: 1280, label: '1280 — desktop' },
+];
+/** A custom width is clamped to what a browser viewport can plausibly be. */
+export const MIN_PREVIEW_WIDTH = 280;
+export const MAX_PREVIEW_WIDTH = 2560;
+/** Which device button a width belongs to — the breakpoints the CSS itself uses. */
+export const deviceOf = (px: number): PreviewWidth => (px <= 639 ? 'mobile' : px <= 1023 ? 'tablet' : 'desktop');
 
 /**
  * The frame. Clones the app's stylesheets once, then portals the preview into
  * its body so React owns the contents and the CSS owns the viewport.
  */
-function PreviewFrame({ width, theme, onHeight, children }: {
+export function PreviewFrame({ width, theme, onHeight, children }: {
   width: number; theme: 'light' | 'dark'; onHeight: (px: number) => void; children: React.ReactNode;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -109,8 +141,10 @@ function PreviewFrame({ width, theme, onHeight, children }: {
  * with no message, or hidden by its fallback) is absent from `content` and so
  * is absent here — exactly as it would be absent from the page.
  */
-function PreviewBody({ document, content, media, missing }: {
+function PreviewBody({ document, content, media, missing, chrome }: {
   document: HomepageConfig; content: PreviewContent[]; media: Record<string, MediaAsset>; missing: string[];
+  /** SS-DEV-04X-P02 §3: the draft header and footer, when they are asked for. */
+  chrome?: { navigation: NavItem[]; footer: FooterConfig; sports: { id: string; slug: string; name: string; icon?: string | null }[]; siteName?: string } | null;
 }) {
   const byId = new Map(document.sections.map((s) => [s.id, s]));
   const firstIntro = content.find((c) => c.type === 'intro')?.id;
@@ -124,16 +158,35 @@ function PreviewBody({ document, content, media, missing }: {
     if ((e.target as HTMLElement).closest?.('a,button')) { e.preventDefault(); e.stopPropagation(); }
   };
   return (
-    <div className="space-y-12 p-6" data-preview-body onClickCapture={inert} onAuxClickCapture={inert}
+    <div data-preview-body onClickCapture={inert} onAuxClickCapture={inert}
       onKeyDownCapture={(e) => { if (e.key === 'Enter' || e.key === ' ') inert(e); }}>
+      {chrome && (
+        <div data-preview-chrome="header">
+          <Header sports={chrome.sports} navigation={chrome.navigation} siteName={chrome.siteName} />
+        </div>
+      )}
+      <div className="space-y-12 p-6">
       {content.map((c, i) => {
         const section = byId.get(c.id);
         if (!section || section.type !== c.type) return null;
         if (c.type === 'adSlot') {
-          return (
-            <div key={c.id} data-preview-placeholder="adSlot"
+          /* SS-DEV-04X-P02 §3/§7: the placeholder stands in for the ad, inside
+             the frame the placement is configured with, so the spacing, width
+             and border around an advertisement can be judged without loading
+             one. No provider script runs and no impression is counted. */
+          const placeholder = (
+            <div data-preview-placeholder="adSlot"
               className="rounded-lg border border-dashed border-stone-400 p-4 text-center text-xs text-stone-500 dark:border-stone-600 dark:text-stone-400">
-              Ad placement “{c.slot}” — not rendered in the preview. Advertising depends on the visitor’s consent and the live slot configuration.
+              Ad placement “{c.slot}” — a placeholder. The live advertisement is never loaded in the preview: it depends on the visitor’s consent and the slot’s own configuration.
+            </div>
+          );
+          const framed = hasContainer(section.container) || hasMobile(section.mobile) || hasMobile(section.tablet);
+          return (
+            <div key={c.id} data-preview-section={c.id} data-preview-hidden={section.enabled ? undefined : 'true'}>
+              {!section.enabled && <HiddenNote />}
+              {framed
+                ? <SectionShell id={c.id} container={section.container} tablet={section.tablet} mobile={section.mobile} label="Advertisement">{placeholder}</SectionShell>
+                : placeholder}
             </div>
           );
         }
@@ -149,7 +202,8 @@ function PreviewBody({ document, content, media, missing }: {
         } as ResolvedSection;
         const unresolved = [mediaId, introId].filter((id): id is string => !!id && missing.includes(id));
         return (
-          <div key={c.id} data-preview-section={c.id}>
+          <div key={c.id} data-preview-section={c.id} data-preview-hidden={section.enabled ? undefined : 'true'}>
+            {!section.enabled && <HiddenNote />}
             {unresolved.length > 0 && (
               <p data-preview-placeholder="media" className="mb-2 rounded border border-dashed border-amber-500 p-2 text-xs text-amber-800 dark:text-amber-300">
                 This image was chosen since the last refresh, so the preview is showing the section without it.
@@ -167,11 +221,25 @@ function PreviewBody({ document, content, media, missing }: {
           No section resolves to anything on this page. Every section is disabled, empty or hidden by its own policy.
         </p>
       )}
+      </div>
+      {chrome && (
+        <div data-preview-chrome="footer">
+          <Footer sports={chrome.sports} config={chrome.footer} siteName={chrome.siteName} />
+        </div>
+      )}
     </div>
   );
 }
 
-export function HomepageVisualPreview({ document, unsaved, preview, loading, error, stale, onRefresh }: {
+/** Marks a section that only the hidden-section mode is showing. */
+const HiddenNote = () => (
+  <p data-preview-placeholder="hidden" className="mb-2 rounded border border-dashed border-violet-500 p-2 text-xs font-semibold text-violet-800 dark:text-violet-300">
+    Hidden section — shown here for preview only. Visitors do not see it until it is set to Visible.
+  </p>
+);
+
+export function HomepageVisualPreview({ document, unsaved, preview, loading, error, stale, onRefresh,
+  includeHidden = false, onIncludeHidden, chrome, status }: {
   document: HomepageConfig;
   unsaved: boolean;
   preview: HomepagePreview | null;
@@ -180,16 +248,27 @@ export function HomepageVisualPreview({ document, unsaved, preview, loading, err
   /** True when the CONTENT identity has moved on since `preview` was built. */
   stale: boolean;
   onRefresh: () => void;
+  /** SS-DEV-04X-P02 §3: resolve the page as if every section were visible. */
+  includeHidden?: boolean;
+  onIncludeHidden?: (on: boolean) => void;
+  /** The draft header and footer, available to show around the page. */
+  chrome?: { navigation: NavItem[]; footer: FooterConfig; sports: { id: string; slug: string; name: string; icon?: string | null }[]; siteName?: string } | null;
+  /** What state this area is in, stated on the panel rather than inferred. */
+  status?: { hasDraftChanges: boolean; version: number; usingDefaults: boolean; scheduledFor: string | null } | null;
 }) {
   // Closed until asked for: opening the Homepage area must cost no resolve
   // request and no frame, and the rest of the editor must paint first.
   const [open, setOpen] = useState(false);
-  const [width, setWidth] = useState<PreviewWidth>('desktop');
+  const [px, setPx] = useState<number>(PREVIEW_WIDTHS.desktop);
+  const [custom, setCustom] = useState('');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [showChrome, setShowChrome] = useState(false);
   const [height, setHeight] = useState(480);
   const [scale, setScale] = useState(1);
   const holder = useRef<HTMLDivElement>(null);
-  const px = PREVIEW_WIDTHS[width];
+  const width = deviceOf(px);
+  const preset = PREVIEW_PRESETS.find((p) => p.px === px);
+  const customInvalid = custom.trim() !== '' && !(Number(custom) >= MIN_PREVIEW_WIDTH && Number(custom) <= MAX_PREVIEW_WIDTH);
 
   // Scale the frame down to fit the panel; never up, so nothing is magnified.
   useLayoutEffect(() => {
@@ -219,7 +298,7 @@ export function HomepageVisualPreview({ document, unsaved, preview, loading, err
       <summary className="cursor-pointer px-3 py-3 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
         Appearance preview
         <span className="ml-2 font-normal text-[11px] text-stone-500 dark:text-stone-400">
-          The whole page as visitors would see it, at three widths
+          The whole page as visitors would see it, at any supported width
         </span>
       </summary>
       <div className="border-t border-stone-200 p-3 dark:border-stone-800" aria-label="Homepage appearance preview" role="region">
@@ -229,13 +308,31 @@ export function HomepageVisualPreview({ document, unsaved, preview, loading, err
             {(Object.keys(PREVIEW_WIDTHS) as PreviewWidth[]).map((w) => {
               const Icon = WIDTH_ICON[w];
               return (
-                <button key={w} type="button" onClick={() => setWidth(w)} aria-pressed={width === w}
+                <button key={w} type="button" onClick={() => { setPx(PREVIEW_WIDTHS[w]); setCustom(''); }} aria-pressed={width === w}
                   className={`px-2.5 py-1.5 text-xs font-semibold capitalize first:rounded-l-lg last:rounded-r-lg ${width === w ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200' : 'text-stone-600 dark:text-stone-300'}`}>
                   <Icon size={13} className="mr-1 inline" aria-hidden />{w}
                 </button>
               );
             })}
           </div>
+          <label className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">
+            <span className="sr-only">Viewport width</span>
+            <select aria-label="Viewport width" data-preview-width value={PREVIEW_PRESETS.some((p) => p.px === px) && !custom ? String(px) : 'custom'}
+              onChange={(e) => { if (e.target.value === 'custom') { setCustom(String(px)); } else { setCustom(''); setPx(Number(e.target.value)); } }}
+              className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs font-semibold dark:border-stone-700 dark:bg-stone-950">
+              {PREVIEW_PRESETS.map((p) => <option key={p.px} value={p.px}>{p.label}</option>)}
+              <option value="custom">Custom width…</option>
+            </select>
+          </label>
+          {custom !== '' && (
+            <span className="inline-flex items-center gap-1">
+              <input type="number" aria-label="Custom viewport width in pixels" data-preview-custom-width
+                min={MIN_PREVIEW_WIDTH} max={MAX_PREVIEW_WIDTH} value={custom} onChange={(e) => setCustom(e.target.value)}
+                onBlur={() => { const n = Number(custom); if (n >= MIN_PREVIEW_WIDTH && n <= MAX_PREVIEW_WIDTH) setPx(Math.round(n)); }}
+                className="w-24 rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs dark:border-stone-700 dark:bg-stone-950" />
+              <span className="text-[11px] text-stone-500 dark:text-stone-400">px</span>
+            </span>
+          )}
           <button type="button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-pressed={theme === 'dark'}
             className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs font-semibold text-stone-600 dark:border-stone-700 dark:text-stone-300">
             {theme === 'dark' ? 'Dark' : 'Light'}
@@ -243,7 +340,31 @@ export function HomepageVisualPreview({ document, unsaved, preview, loading, err
           <Button size="sm" variant="outline" isLoading={loading} onClick={onRefresh}>
             <RefreshCw size={13} className="mr-1.5" aria-hidden /> Refresh content
           </Button>
+          {onIncludeHidden && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-stone-600 dark:text-stone-300">
+              <input type="checkbox" data-preview-hidden-mode checked={includeHidden} onChange={(e) => onIncludeHidden(e.target.checked)} className="h-4 w-4 accent-amber-600" />
+              Show hidden sections
+            </label>
+          )}
+          {chrome && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-stone-600 dark:text-stone-300">
+              <input type="checkbox" data-preview-chrome-mode checked={showChrome} onChange={(e) => setShowChrome(e.target.checked)} className="h-4 w-4 accent-amber-600" />
+              Show header &amp; footer
+            </label>
+          )}
         </div>
+      </div>
+
+      {/* SS-DEV-04X-P02 §3: what the editor is actually looking at. */}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5" data-preview-state>
+        {unsaved
+          ? <Pill tone="amber">Unsaved edits</Pill>
+          : status?.hasDraftChanges ? <Pill tone="amber">Saved draft, not published</Pill>
+          : <Pill tone="emerald">Matches the published page</Pill>}
+        {status && <Pill tone={status.usingDefaults ? 'stone' : 'emerald'}>{status.usingDefaults ? 'Default configuration' : `Published v${status.version}`}</Pill>}
+        {status?.scheduledFor && <Pill tone="violet">Scheduled</Pill>}
+        {includeHidden && <Pill tone="violet">Hidden sections shown</Pill>}
+        {showChrome && <Pill tone="sky">Header &amp; footer drafts</Pill>}
       </div>
 
       <p className="mt-2 text-[11px] text-stone-500 dark:text-stone-400">
@@ -258,15 +379,23 @@ export function HomepageVisualPreview({ document, unsaved, preview, loading, err
         {preview && open && (
           <div style={{ width: px, height, transform: `scale(${scale})`, transformOrigin: 'top left', marginBottom: height * (scale - 1) }}>
             <PreviewFrame width={px} theme={theme} onHeight={onHeight}>
-              <PreviewBody document={document} content={preview.content} media={preview.media} missing={missing} />
+              <PreviewBody document={document} content={preview.content} media={preview.media} missing={missing}
+                chrome={showChrome ? chrome ?? null : null} />
             </PreviewFrame>
           </div>
         )}
         {!preview && !loading && !error && <p className="p-6 text-center text-xs text-stone-500 dark:text-stone-400">Refresh to build the preview.</p>}
       </div>
-      <p className="mt-2 text-[11px] text-stone-500 dark:text-stone-400">
-        {width === 'desktop' ? '1280' : width === 'tablet' ? '834' : '390'}px viewport{scale < 1 ? `, shown at ${Math.round(scale * 100)}%` : ''}. Ad placements are not rendered.
+      <p className="mt-2 text-[11px] text-stone-500 dark:text-stone-400" data-preview-indicator>
+        {px}px viewport — {preset ? preset.label.split('—')[1].trim() : 'custom width'} ({width})
+        {scale < 1 ? `, shown at ${Math.round(scale * 100)}% of actual size` : ', shown at actual size'}.
+        Advertisements are shown as placeholders, never loaded.
       </p>
+      {customInvalid && (
+        <p role="alert" className="mt-1 text-[11px] text-rose-700 dark:text-rose-300">
+          A custom width must be between {MIN_PREVIEW_WIDTH} and {MAX_PREVIEW_WIDTH} pixels. The preview keeps the last valid width until it is.
+        </p>
+      )}
       </div>
     </details>
   );

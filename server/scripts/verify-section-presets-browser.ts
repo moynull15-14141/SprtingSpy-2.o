@@ -298,8 +298,8 @@ try {
   check(await frame(page).locator('[data-preview-section="sports"] a[href]').count() > 0, 'the preview renders the sports grid');
   check(await frame(page).locator('[data-preview-placeholder="adSlot"]').count() === 1,
     'the ad placement is shown as a labelled placeholder, not faked');
-  check((await frame(page).locator('[data-preview-placeholder="adSlot"]').textContent() || '').includes('not rendered in the preview'),
-    'the placeholder says plainly that it is not rendered');
+  check((await frame(page).locator('[data-preview-placeholder="adSlot"]').textContent() || '').includes('never loaded in the preview'),
+    'the placeholder says plainly that the live advertisement is never loaded');
   check(resolveCalls >= 1, `the page-level preview resolved once on open (${resolveCalls})`);
 
   // Appearance-only edits re-render locally: no further resolve request. The
@@ -406,7 +406,11 @@ try {
   // Applicability in the CMS.
   await panel.getByRole('button', { name: /Latest stories/ }).first().click();
   await panel.getByRole('button', { name: /Ad placement/ }).first().click();
-  check(await panel.locator('[data-section-preset]').count() === 0, 'an ad placement is offered no preset panel');
+  /* SS-DEV-04X-P02 §7: an ad placement now takes a frame, so it is offered the
+     presets that dress that frame — but no card, grid or header control. */
+  check(await panel.locator('[data-section-design="cards"]').count() === 0, 'an ad placement is offered no card controls');
+  check(await panel.locator('[data-section-design="grid"]').count() === 0, 'an ad placement is offered no grid controls');
+  check(await panel.locator('[data-section-header]').count() === 0, 'an ad placement is offered no heading controls');
   await panel.getByRole('button', { name: /Ad placement/ }).first().click();
   await panel.getByRole('button', { name: /Final integration/ }).first().click();
   const introPreset = panel.locator('[data-section-preset="intro"]').first();

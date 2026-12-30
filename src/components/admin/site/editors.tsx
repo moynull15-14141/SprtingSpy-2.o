@@ -2,7 +2,7 @@
 
 /** Area editors for the Site Experience Control Center (PHASE F.1). Each edits one draft document. */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Copy, Plus } from 'lucide-react';
 import { useApp } from '../../../context/AppContext';
 import { pagePath } from '../../../lib/pages';
@@ -11,7 +11,7 @@ import { SportGroupPicker } from '../SportGroupPicker';
 import {
   BLOCK_PLACEMENTS, SOCIAL_PLATFORMS,
   type AnnouncementsConfig, type ArticleSource, type AutoSource, type BlocksConfig, type FooterConfig, type GlobalBlock,
-  type HomeSection, type HomepageConfig, type NavigationConfig, type SocialPlatform,
+  type HomeSection, type HomepageConfig, type NavItem, type NavigationConfig, type SocialPlatform,
 } from '../../../lib/siteExperience/types';
 import { ArticlePicker, DateTimeField, LinkFields, Pill, RowControls, Select, Text, Toggle, iconBtn, inputClass, labelClass, move, newId } from './fields';
 import { DataFetcherEditor } from './DataFetcherEditor';
@@ -23,6 +23,7 @@ import { SectionContentEditor } from './SectionContentEditor';
 import { SectionPresetPicker } from './SectionPresetPicker';
 import { HomepageVisualPreview } from './HomepageVisualPreview';
 import { SectionAppearanceToolbar, useAppearanceClipboard } from './SectionAppearanceToolbar';
+import { GlobalBlockPreview } from './GlobalBlockPreview';
 import { useCustomPresets } from './useCustomPresets';
 import { duplicateSection } from '../../../lib/siteExperience/appearance';
 import { useHomepagePreview } from './SectionPreview';
@@ -157,7 +158,12 @@ function sectionSummary(s: HomeSection): string {
   return 'title' in s ? s.title : '';
 }
 
-export function HomepageEditor({ value, onChange, blocks, unsaved = false }: { value: HomepageConfig; onChange: (v: HomepageConfig) => void; blocks: GlobalBlock[]; unsaved?: boolean }) {
+export function HomepageEditor({ value, onChange, blocks, unsaved = false, chrome, status }: {
+  value: HomepageConfig; onChange: (v: HomepageConfig) => void; blocks: GlobalBlock[]; unsaved?: boolean;
+  /** SS-DEV-04X-P02 §3: the header and footer drafts, previewable with the page. */
+  chrome?: { navigation: NavItem[]; footer: FooterConfig; siteName?: string } | null;
+  status?: { hasDraftChanges: boolean; version: number; usingDefaults: boolean; scheduledFor: string | null } | null;
+}) {
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<HomeSection['type']>('articles');
   const setAt = (i: number, s: HomeSection) => onChange({ sections: value.sections.map((x, j) => (j === i ? s : x)) });
@@ -173,13 +179,30 @@ export function HomepageEditor({ value, onChange, blocks, unsaved = false }: { v
     onChange({ sections: [...value.sections.slice(0, i + 1), copy, ...value.sections.slice(i + 1)] });
     setOpen(copy.id);
   };
+  /*
+   * SS-DEV-04X-P02 §3 — the hidden-section preview mode.
+   *
+   * The resolver drops a disabled section, exactly as the public page does, so
+   * previewing one means resolving a copy of the document in which it is
+   * visible. Only `enabled` is changed, and only in the copy that is sent: the
+   * editor's document — and therefore what gets saved and published — is
+   * untouched, and each such section is labelled in the preview.
+   */
+  const [includeHidden, setIncludeHidden] = useState(false);
+  const previewDoc: HomepageConfig = includeHidden
+    ? { ...value, sections: value.sections.map((s) => (s.enabled ? s : { ...s, enabled: true })) }
+    : value;
   // SS-DEV-03F: one resolve for the whole page, shared by the visual preview.
   // The per-section content and article previews keep their own, as before.
-  const visual = useHomepagePreview(value, { eager: false });
+  const visual = useHomepagePreview(previewDoc, { eager: false });
+  const { sports } = useApp();
+  const previewSports = useMemo(() => sports.map((s) => ({ id: s.id, slug: s.slug, name: s.name, icon: s.icon ?? null })), [sports]);
   return (
     <div className="space-y-3">
-      <HomepageVisualPreview document={value} unsaved={unsaved} preview={visual.data} loading={visual.loading}
-        error={visual.error} stale={visual.contentStale} onRefresh={() => void visual.refresh(JSON.stringify(value))} />
+      <HomepageVisualPreview document={previewDoc} unsaved={unsaved} preview={visual.data} loading={visual.loading}
+        error={visual.error} stale={visual.contentStale} onRefresh={() => void visual.refresh(JSON.stringify(previewDoc))}
+        includeHidden={includeHidden} onIncludeHidden={setIncludeHidden} status={status ?? null}
+        chrome={chrome ? { ...chrome, sports: previewSports } : null} />
       <ol className="space-y-2">
         {value.sections.map((s, i) => (
           <li key={s.id} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const from = value.sections.findIndex((x) => x.id === e.dataTransfer.getData('text/site-section')); if (from >= 0 && from !== i) onChange({ sections: move(value.sections, from, i) }); }} className={`${card} ${s.enabled ? '' : 'opacity-70'}`}>
@@ -418,6 +441,8 @@ export function BlocksEditor({ value, onChange }: { value: BlocksConfig; onChang
             <DateTimeField label="Start (empty = now)" value={b.startAt} onChange={(startAt) => setAt(i, { startAt })} />
             <DateTimeField label="End (empty = no end)" value={b.endAt} onChange={(endAt) => setAt(i, { endAt })} />
           </div>
+          {/* SS-DEV-04X-P02 §3: the block as the public components render it. */}
+          <GlobalBlockPreview block={b} />
         </div>
       ))}
       <button type="button" className={addBtn} onClick={() => onChange({ items: [...value.items, { id: newId('block'), name: 'New block', type: 'message', enabled: true, title: '', text: '', cta: null, articleId: '', placements: [], startAt: null, endAt: null }] })}><Plus size={14} /> Add block</button>
