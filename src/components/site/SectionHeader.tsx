@@ -49,7 +49,34 @@ function headerAttributes(h?: SectionHeaderConfig) {
     'data-text-role': h!.textRole,
     'data-accent-role': h!.accentRole,
     'data-divider': h!.divider === undefined ? undefined : h!.divider ? 'on' : 'off',
+    /* SS-DEV-04X-P01: independent colour roles and typography. A role of
+       `auto`, or an absent role, emits nothing, so the element keeps resolving
+       from the surface it sits on — which is the readable default. */
+    'data-heading-color': h!.headingHex ? 'custom' : h!.headingColor === 'auto' ? undefined : h!.headingColor,
+    'data-eyebrow-color': h!.eyebrowHex ? 'custom' : h!.eyebrowColor === 'auto' ? undefined : h!.eyebrowColor,
+    'data-description-color': h!.descriptionHex ? 'custom' : h!.descriptionColor === 'auto' ? undefined : h!.descriptionColor,
+    'data-link-color': h!.linkHex ? 'custom' : h!.linkColor === 'auto' ? undefined : h!.linkColor,
+    'data-weight': h!.weight,
+    'data-line-height': h!.lineHeight,
+    'data-measure': h!.measure,
   };
+}
+
+/**
+ * SS-DEV-04X-P01 — the validated hex overrides, as custom properties.
+ *
+ * Each value has already been proved to be `#` + six hexadecimal digits by the
+ * validator, and reaches the page only as a property value. No selector or
+ * class name is composed from configuration.
+ */
+function headerVariables(h?: SectionHeaderConfig): React.CSSProperties | undefined {
+  if (!hasHeader(h)) return undefined;
+  const vars: Record<string, string> = {};
+  if (h!.headingHex) vars['--ss-heading-custom'] = h!.headingHex;
+  if (h!.eyebrowHex) vars['--ss-eyebrow-custom'] = h!.eyebrowHex;
+  if (h!.descriptionHex) vars['--ss-description-custom'] = h!.descriptionHex;
+  if (h!.linkHex) vars['--ss-link-custom'] = h!.linkHex;
+  return Object.keys(vars).length ? (vars as React.CSSProperties) : undefined;
 }
 
 export function SectionHeader({ id, eyebrow, title, link, config, variant = 'standard', description = '' }: {
@@ -62,7 +89,7 @@ export function SectionHeader({ id, eyebrow, title, link, config, variant = 'sta
   description?: string;
 }) {
   const active = hasHeader(config);
-  const attrs = headerAttributes(config);
+  const attrs = { ...headerAttributes(config), style: headerVariables(config) };
   const showEyebrow = config?.showEyebrow !== false && !!eyebrow;
   const cx = (base: string, hook?: string) => (active && hook ? `${base} ${hook}` : base);
   // An inactive header must emit no class attribute at all on the inner group:

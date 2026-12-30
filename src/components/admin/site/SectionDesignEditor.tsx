@@ -13,7 +13,7 @@
  * cards never touches the Data Fetcher source, the header, or the container.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../../../context/AppContext';
 import {
   BACKGROUND_GRADIENTS, BACKGROUND_KINDS, CARD_ASPECTS, CARD_PRESENTATIONS, CARD_VARIANTS, EVENT_CARD_VARIANTS, CONTAINER_ALIGNMENTS,
@@ -30,7 +30,7 @@ import {
 import { cardFieldsFor, mobileFieldsFor } from '../../../lib/siteExperience/applicability';
 import { SURFACE_COLORS, judgeContrast, readableInk } from '../../../lib/siteExperience/contrast';
 import { MediaPicker, thumbnailUrl } from '../media/MediaShared';
-import { Select, Toggle, inputClass, labelClass } from './fields';
+import { HexField, Select, Toggle, labelClass } from './fields';
 
 type Any = HomeSection & {
   container?: SectionContainer; cards?: SectionCards; grid?: SectionGrid; mobile?: SectionMobile;
@@ -50,50 +50,6 @@ function layoutOf(s: HomeSection): 'grid' | 'lead-grid' | 'list' | null {
 
 const opts = <T extends string>(values: readonly T[], labels: Record<T, string>, inherit: string): [string, string][] =>
   [['', inherit], ...values.map((v): [string, string] => [v, labels[v]])];
-
-/**
- * SS-DEV-04X-P01 — a validated colour field.
- *
- * Two inputs over one stored value: a swatch for choosing and a text field for
- * pasting a brand colour. Only `#` + six hex digits is committed; anything else
- * is held in the field, flagged, and never written to the document, so the
- * editor cannot save a value the validator would reject on the way out.
- */
-function HexField({ label, value, onChange, help }: {
-  label: string; value?: string; onChange: (v: string | undefined) => void; help?: string;
-}) {
-  const [draft, setDraft] = useState(value ?? '');
-  useEffect(() => { setDraft(value ?? ''); }, [value]);
-  const trimmed = draft.trim();
-  const valid = /^#[0-9a-fA-F]{6}$/.test(trimmed);
-  const commit = (next: string) => {
-    setDraft(next);
-    if (!next.trim()) onChange(undefined);
-    else if (/^#[0-9a-fA-F]{6}$/.test(next.trim())) onChange(next.trim().toLowerCase());
-  };
-  return (
-    <div className="min-w-0">
-      <label className={labelClass}>
-        {label}
-        <span className="mt-1 flex items-center gap-2">
-          <input type="color" aria-label={`${label} swatch`} value={valid ? trimmed : '#ffffff'}
-            onChange={(e) => commit(e.target.value)}
-            className="h-9 w-10 shrink-0 cursor-pointer rounded border border-stone-300 bg-transparent p-0.5 dark:border-stone-700" />
-          <input type="text" inputMode="text" spellCheck={false} placeholder="Not set" value={draft}
-            onChange={(e) => commit(e.target.value)} className={`${inputClass} mt-0 font-mono`} />
-          {trimmed && (
-            <button type="button" onClick={() => { setDraft(''); onChange(undefined); }}
-              className="shrink-0 rounded-lg border border-stone-300 px-2 py-1.5 text-[11px] font-semibold dark:border-stone-700">Clear</button>
-          )}
-        </span>
-      </label>
-      {trimmed && !valid && (
-        <p role="alert" className="mt-1 text-[11px] text-rose-700 dark:text-rose-400">Use six hexadecimal digits, like #1c1917. Nothing is saved until it is valid.</p>
-      )}
-      {help && <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400">{help}</p>}
-    </div>
-  );
-}
 
 /** Live contrast feedback for one foreground/background pair. */
 function ContrastNote({ label, foreground, background, overImage }: {
@@ -314,6 +270,10 @@ export function SectionDesignEditor({ section, onChange }: { section: HomeSectio
     // An event card carries photography only in the overlay presentation, so
     // the image toggle is offered only there.
     if (k === 'showImage' && eventCards) return cards.variant === 'overlay';
+    // SS-DEV-04X-P01: an event card carries photography only in the overlay, so
+    // its image shape is offered only there — not on the classic panel, which
+    // has no image to shape.
+    if (k === 'aspect' && eventCards) return cards.variant === 'overlay' && cards.showImage !== false;
     if (k === 'aspect' || k === 'showImage' || k === 'showExcerpt') return !list;
     return true;
   });

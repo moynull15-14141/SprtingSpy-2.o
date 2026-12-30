@@ -27,7 +27,8 @@ export const TimelineEditionCard: React.FC<{ edition: TimelineEditionItem; cards
   /* SS-DEV-04X-P01: shared card appearance; empty when unconfigured. */
   const a = cardAppearance(cards);
   return (
-    <Link href={ed.url} className={`${styles.card}${a.className ? ` ${a.className}` : ''}`} {...a.attrs} style={a.style}>
+    <Link href={ed.url} className={`${styles.card}${a.className ? ` ${a.className}` : ''}`}
+      data-aspect={cards?.aspect && cards.aspect !== 'auto' ? cards.aspect : undefined} {...a.attrs} style={a.style}>
       {cards?.showDates !== false && dates && (
         <p className={styles.date}>
           <span className={styles.day}>{dates.day}</span>

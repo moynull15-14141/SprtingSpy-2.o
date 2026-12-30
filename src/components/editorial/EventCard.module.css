@@ -266,3 +266,17 @@
 .classicKicker > span:last-child { flex: 0 0 auto; }
 .classicFoot { flex-wrap: wrap; row-gap: 0.375rem; }
 .classicFoot > a { min-width: 0; }
+
+/* ── SS-DEV-04X-P01 (G12): image shape on the overlay presentation ─────────
+ * `aspect` existed only on article cards, so an event card's shape was fixed
+ * in this file and could not be matched to a layout. The field is now in the
+ * event vocabulary too; these rules honour it. Absent emits no attribute, so
+ * the 3:4 portrait default below is unchanged. */
+.card[data-aspect='square'] { aspect-ratio: 1 / 1; }
+.card[data-aspect='4-3'] { aspect-ratio: 4 / 3; }
+.card[data-aspect='16-9'] { aspect-ratio: 16 / 9; }
+@media (max-width: 639px) {
+  .card[data-aspect='square'] { aspect-ratio: 1 / 1; }
+  .card[data-aspect='4-3'] { aspect-ratio: 4 / 3; }
+  .card[data-aspect='16-9'] { aspect-ratio: 16 / 9; }
+}

@@ -2,7 +2,7 @@
 
 /** Small form building blocks shared by the Site Experience editors (PHASE F.1). */
 
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
 import { useApp } from '../../../context/AppContext';
 import { useArticleSearch } from '../useArticleSearch';
@@ -211,3 +211,47 @@ export function Pill({ children, tone = 'stone' }: { children: React.ReactNode; 
 }
 
 export const CloseIcon = X;
+
+/**
+ * SS-DEV-04X-P01 — a validated colour field.
+ *
+ * Two inputs over one stored value: a swatch for choosing and a text field for
+ * pasting a brand colour. Only `#` + six hex digits is committed; anything else
+ * is held in the field, flagged, and never written to the document, so the
+ * editor cannot save a value the validator would reject on the way out.
+ */
+export function HexField({ label, value, onChange, help }: {
+  label: string; value?: string; onChange: (v: string | undefined) => void; help?: string;
+}) {
+  const [draft, setDraft] = useState(value ?? '');
+  useEffect(() => { setDraft(value ?? ''); }, [value]);
+  const trimmed = draft.trim();
+  const valid = /^#[0-9a-fA-F]{6}$/.test(trimmed);
+  const commit = (next: string) => {
+    setDraft(next);
+    if (!next.trim()) onChange(undefined);
+    else if (/^#[0-9a-fA-F]{6}$/.test(next.trim())) onChange(next.trim().toLowerCase());
+  };
+  return (
+    <div className="min-w-0">
+      <label className={labelClass}>
+        {label}
+        <span className="mt-1 flex items-center gap-2">
+          <input type="color" aria-label={`${label} swatch`} value={valid ? trimmed : '#ffffff'}
+            onChange={(e) => commit(e.target.value)}
+            className="h-9 w-10 shrink-0 cursor-pointer rounded border border-stone-300 bg-transparent p-0.5 dark:border-stone-700" />
+          <input type="text" inputMode="text" spellCheck={false} placeholder="Not set" value={draft}
+            onChange={(e) => commit(e.target.value)} className={`${inputClass} mt-0 font-mono`} />
+          {trimmed && (
+            <button type="button" onClick={() => { setDraft(''); onChange(undefined); }}
+              className="shrink-0 rounded-lg border border-stone-300 px-2 py-1.5 text-[11px] font-semibold dark:border-stone-700">Clear</button>
+          )}
+        </span>
+      </label>
+      {trimmed && !valid && (
+        <p role="alert" className="mt-1 text-[11px] text-rose-700 dark:text-rose-400">Use six hexadecimal digits, like #1c1917. Nothing is saved until it is valid.</p>
+      )}
+      {help && <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400">{help}</p>}
+    </div>
+  );
+}

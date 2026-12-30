@@ -61,6 +61,7 @@ export const EventCard: React.FC<EventCardProps> = ({ event, className = '', car
         data-content-type="event"
         data-content-id={event.id}
         className={`${styles.card} ${className} ${a.className}`.trim()}
+        data-aspect={cards?.aspect && cards.aspect !== 'auto' ? cards.aspect : undefined}
         {...a.attrs}
         style={a.style}
       >

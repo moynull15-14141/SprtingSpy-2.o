@@ -86,3 +86,11 @@
 .meta + .meta { margin-top: 0.125rem; }
 .meta strong { color: var(--ss-ink); font-weight: 600; }
 .purse { font-variant-numeric: tabular-nums; }
+
+/* ── SS-DEV-04X-P01 (G12): image shape ────────────────────────────────────
+ * The timeline card is the one edition card that carries photography, and its
+ * frame was fixed at 16:9. `aspect` is now in its vocabulary; absent emits no
+ * attribute, so the default above is unchanged. */
+.card[data-aspect='square'] .frame { aspect-ratio: 1 / 1; }
+.card[data-aspect='4-3'] .frame { aspect-ratio: 4 / 3; }
+.card[data-aspect='16-9'] .frame { aspect-ratio: 16 / 9; }

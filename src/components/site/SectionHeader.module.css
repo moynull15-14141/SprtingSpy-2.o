@@ -86,3 +86,58 @@
 .description { color: var(--ss-header-description); }
 .link { color: var(--ss-accent); }
 .link:hover { color: var(--ss-accent-strong); }
+
+/* ── SS-DEV-04X-P01: independent colour roles ──────────────────────────────
+ * One role per element, instead of the single `accentRole` that coloured the
+ * eyebrow and the link together. `auto` — the default — emits no attribute, so
+ * the base rules above resolve the element from whatever surface it sits on.
+ * The named roles name a token; `custom` reads a validated hex. Each rule is a
+ * class plus two attributes, so it beats both the base rule and any Tailwind
+ * utility without !important. */
+.header[data-heading-color='default'] .title { color: var(--ss-ink); }
+.header[data-heading-color='muted'] .title { color: var(--ss-ink-muted); }
+.header[data-heading-color='strong'] .title { color: var(--ss-ink-strong); }
+.header[data-heading-color='accent'] .title { color: var(--ss-accent); }
+.header[data-heading-color='on-dark'] .title { color: #f5f5f4; }
+.header[data-heading-color='on-light'] .title { color: #1c1917; }
+.header[data-heading-color='custom'] .title { color: var(--ss-heading-custom); }
+
+.header[data-eyebrow-color='default'] .eyebrow { color: var(--ss-ink); }
+.header[data-eyebrow-color='muted'] .eyebrow { color: var(--ss-ink-muted); }
+.header[data-eyebrow-color='strong'] .eyebrow { color: var(--ss-ink-strong); }
+.header[data-eyebrow-color='accent'] .eyebrow { color: var(--ss-accent); }
+.header[data-eyebrow-color='on-dark'] .eyebrow { color: #f5f5f4; }
+.header[data-eyebrow-color='on-light'] .eyebrow { color: #1c1917; }
+.header[data-eyebrow-color='custom'] .eyebrow { color: var(--ss-eyebrow-custom); }
+
+.header[data-description-color='default'] .description { color: var(--ss-ink); }
+.header[data-description-color='muted'] .description { color: var(--ss-ink-muted); }
+.header[data-description-color='strong'] .description { color: var(--ss-ink-strong); }
+.header[data-description-color='accent'] .description { color: var(--ss-accent); }
+.header[data-description-color='on-dark'] .description { color: #d6d3d1; }
+.header[data-description-color='on-light'] .description { color: #57534e; }
+.header[data-description-color='custom'] .description { color: var(--ss-description-custom); }
+
+.header[data-link-color='default'] .link { color: var(--ss-ink); }
+.header[data-link-color='muted'] .link { color: var(--ss-ink-muted); }
+.header[data-link-color='strong'] .link { color: var(--ss-ink-strong); }
+.header[data-link-color='accent'] .link { color: var(--ss-accent); }
+.header[data-link-color='on-dark'] .link { color: #fbbf24; }
+.header[data-link-color='on-light'] .link { color: #b45309; }
+.header[data-link-color='custom'] .link { color: var(--ss-link-custom); }
+
+/* ── Typography ───────────────────────────────────────────────────────── */
+.header[data-weight='normal'] .title { font-weight: 400; }
+.header[data-weight='medium'] .title { font-weight: 500; }
+.header[data-weight='semibold'] .title { font-weight: 600; }
+.header[data-weight='bold'] .title { font-weight: 700; }
+
+.header[data-line-height='tight'] :is(.title, .description) { line-height: 1.15; }
+.header[data-line-height='snug'] :is(.title, .description) { line-height: 1.3; }
+.header[data-line-height='normal'] :is(.title, .description) { line-height: 1.5; }
+.header[data-line-height='relaxed'] :is(.title, .description) { line-height: 1.75; }
+
+.header[data-measure='narrow'] :is(.title, .description) { max-width: 42ch; }
+.header[data-measure='normal'] :is(.title, .description) { max-width: 60ch; }
+.header[data-measure='wide'] :is(.title, .description) { max-width: 78ch; }
+.header[data-measure='full'] :is(.title, .description) { max-width: none; }
