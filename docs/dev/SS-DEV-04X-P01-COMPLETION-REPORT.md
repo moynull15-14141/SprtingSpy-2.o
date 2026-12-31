@@ -341,6 +341,16 @@ is rolled back**, which the per-group reset buttons do in the CMS. Until an edit
 saves one of the new fields, rollback is a code revert with no data step. This is
 the same contract SS-DEV-03D established and the same remedy.
 
+**Confirmed and completed in SS-DEV-04X-P03.** The rejection described above was
+measured against the baseline's own validator and is correct; what this report
+does not say is the consequence — `effectiveDocuments` answers an invalid stored
+document by serving the built-in **defaults for that whole area**, so the live
+page silently loses all of its configuration, not just the new fields. The CMS
+reset buttons are not a sufficient remedy, because they do not cover the header,
+footer, global block or per-breakpoint fields. The verified remedy is a
+pre-release backup plus `npm run site:rollback`; see
+`SS-DEV-04X-P03-RELEASE-READINESS-REPORT.md` §2 and §8.
+
 Two changes alter rendering for documents that configure nothing, by design, and
 would not be reversed by removing configuration:
 

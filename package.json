@@ -124,6 +124,7 @@
     "test:section-presets-browser": "tsx server/scripts/verify-section-presets-browser.ts",
     "test:cms-advanced-browser": "tsx server/scripts/verify-cms-advanced-browser.ts",
     "capture:cms-advanced": "tsx server/scripts/capture-cms-advanced-evidence.ts",
+    "site:rollback": "tsx server/scripts/site-experience-rollback.ts",
     "test:edition-timeline": "tsx server/scripts/verify-edition-timeline.ts",
     "test:edition-timeline-browser": "tsx server/scripts/verify-edition-timeline-browser.ts",
     "test:global-events": "tsx server/scripts/verify-global-events.ts",

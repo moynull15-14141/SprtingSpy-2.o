@@ -7,7 +7,7 @@
 |---|---|
 | Mission | SS-DEV-04X Phase 02 of the approved three-phase roadmap |
 | Starting HEAD | `e823d19` |
-| Final HEAD | `da870707450227e98b9cb6bbb942b9bf1998b43b` |
+| Final HEAD | `abf256b1aeb1cbb5456c5b3d353ce75586e0ab12` (this report's own commit; `da87070` was the tip while it was being written) |
 | Production baseline | `011af95c7d3b42979c8c712872a6fa203cd72857` (untouched) |
 | Database touched | local development only; production never opened |
 | Published, scheduled or deployed | nothing |
@@ -362,9 +362,20 @@ consecutive runs. This was a flaky assertion, not a product defect.
      `011af95c7d3b42979c8c712872a6fa203cd72857`.
   2. Delete the `SiteExperience` row with `area = 'presets'` if custom presets
      were used.
-  3. Existing documents need no edit: the reverted code ignores the optional
+  3. ~~Existing documents need no edit: the reverted code ignores the optional
      keys it no longer knows, and the validator drops them on the next save.
-     No document is made invalid by the rollback.
+     No document is made invalid by the rollback.~~
+
+     **CORRECTED IN SS-DEV-04X-P03 — this was wrong.** Measured against the
+     baseline's own validator, an older build **rejects** a document carrying
+     a field it does not know, and `effectiveDocuments` answers an invalid
+     stored document by serving the built-in **defaults for that whole area**.
+     Rolling the code back with new fields still stored therefore replaces the
+     live homepage, header, footer or blocks with the default — it does not
+     ignore the new keys. A rollback needs a data step: restore the pre-release
+     backup, or run `npm run site:rollback -- strip --baseline <ref>`. See
+     `SS-DEV-04X-P03-RELEASE-READINESS-REPORT.md` §2 and §8 for the verified
+     procedure.
 
 ---
 
@@ -403,9 +414,14 @@ consecutive runs. This was a flaky assertion, not a product defect.
 | `c869b1c` | §1/§11 — two defects found in verification |
 | `8aaf1d0` | §1 — the third heading alignment (G11 / C2) |
 | `da87070` | §11 — the Phase 02 verification suite and evidence capture |
+| `abf256b` | §12 — this report |
 
-**Final HEAD: `da870707450227e98b9cb6bbb942b9bf1998b43b`** — local only.
+**Final HEAD: `abf256b1aeb1cbb5456c5b3d353ce75586e0ab12`** — local only.
 Nothing pushed, nothing deployed.
+
+*(Corrected in SS-DEV-04X-P03. The §12 table was written while `da87070` was
+the tip; committing this report advanced it to `abf256b`, which is the real
+final commit of Phase 02.)*
 
 ---
 
